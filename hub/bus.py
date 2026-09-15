@@ -14,4 +14,4 @@ class OscBus:
     def send_scene(self, cmd: str, *args) -> None:
         self.client.send_message(f"/scene/{cmd}", list(args))
     def close(self) -> None:
-        pass
+        self.client.close()

@@ -20,7 +20,9 @@ def test_bus_sends_names_values_events_and_scene():
     bus.send_event(Event("/arm/L/emg/onset", 1.5, [3, 0.5]))
     bus.send_scene("load", "sandbox")
     time.sleep(0.2)
+    bus.close()
     srv.shutdown()
+    srv.server_close()
     addrs = [g[0] for g in got]
     assert addrs == ["/features/names", "/features/values", "/arm/L/emg/onset", "/scene/load"]
     assert got[0][1] == ("/a", "/b")

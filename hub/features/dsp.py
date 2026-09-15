@@ -6,7 +6,13 @@ def clamp01(x):
     return float(min(1.0, max(0.0, x)))
 
 class OnePole:
-    """Exponential smoother with time constant tau seconds. Streaming, keeps state."""
+    """Exponential smoother with time constant tau seconds. Streaming, keeps state.
+
+    State is tracked separately for the 1-D (`self.value`) and multi-channel
+    (`self._state`) input shapes, so a single instance must always be fed the
+    same input shape (either always (n,) or always (n, c)); mixing shapes
+    across calls does not share state between the two code paths.
+    """
     def __init__(self, fs: float, tau: float, initial=0.0):
         self.a = float(np.exp(-1.0 / (fs * max(tau, 1e-6))))
         self.value = initial
