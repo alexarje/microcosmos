@@ -221,3 +221,5 @@ __marimo__/
 !sc/lib/
 recordings/
 tools/
+
+sc/sclang_conf.yaml
