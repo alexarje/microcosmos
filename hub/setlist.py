@@ -2,7 +2,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
+import logging
 import yaml
+
+log = logging.getLogger(__name__)
 
 @dataclass
 class SceneSpec:
@@ -56,6 +59,7 @@ class SceneRunner:
 
     def goto(self, index: int) -> None:
         if not (0 <= index < len(self.setlist.scenes)):
+            log.warning("goto: index %d out of range (0..%d)", index, len(self.setlist.scenes) - 1)
             return
         if self.current is not None:
             self.send("exit", self.current.crossfade)

@@ -6,6 +6,10 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args, **kwargs) -> None:
+        pass
+
 class ControlServer:
     def __init__(self, http_port: int, ws_port: int, static_dir, on_command: Callable[[dict], None]):
         self.http_port, self.ws_port = http_port, ws_port
@@ -17,10 +21,10 @@ class ControlServer:
         self._ws_server = None
         self._http = None
         self._threads = []
+        self._stopped = False
 
     def start(self) -> None:
-        handler = functools.partial(SimpleHTTPRequestHandler, directory=str(self.static_dir))
-        handler.log_message = lambda *a, **k: None
+        handler = functools.partial(_QuietHandler, directory=str(self.static_dir))
         self._http = ThreadingHTTPServer(("0.0.0.0", self.http_port), handler)
         self.http_port = self._http.server_address[1]
         th = threading.Thread(target=self._http.serve_forever, daemon=True); th.start()
@@ -81,12 +85,19 @@ class ControlServer:
             pass  # loop already stopped/closed
 
     def stop(self) -> None:
+        """Idempotent: safe to call any number of times, including after the
+        websocket loop has already closed."""
+        if self._stopped:
+            return
+        self._stopped = True
         if self._http:
             self._http.shutdown()
             self._http.server_close()
-        if self.loop and self._ws_server:
+            self._http = None
+        if self.loop is not None and not self.loop.is_closed() and self._ws_server:
             def _close():
                 self._ws_server.close()
             self.loop.call_soon_threadsafe(_close)
         for th in self._threads:
             th.join(timeout=5.0)
+        self._ws_server = None
