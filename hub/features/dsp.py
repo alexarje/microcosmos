@@ -47,6 +47,12 @@ class SosFilter:
         self.n = n_channels
         zi = signal.sosfilt_zi(sos)  # (n_sections, 2)
         self.zi = np.repeat(zi[:, :, None], n_channels, axis=2) * 0.0
+    def prime(self, x0):
+        """Set filter state so a constant input of x0 yields its steady-state
+        output from the first sample, instead of ringing through a step
+        response from a zero initial state."""
+        x0 = np.asarray(x0, dtype=float).reshape(1, 1, -1)
+        self.zi = signal.sosfilt_zi(self.sos)[:, :, None] * x0
     def process(self, x):
         x = np.asarray(x, dtype=float)
         squeeze = x.ndim == 1

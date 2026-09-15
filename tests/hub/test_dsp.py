@@ -35,6 +35,13 @@ def test_highpass_removes_dc():
     y = f.process(np.ones(fs*20))
     assert abs(y[-1]) < 0.01
 
+def test_prime_avoids_step_transient():
+    fs = 100
+    f = SosFilter(highpass_sos(fs, 0.5), 1)
+    f.prime(1.0)
+    y = f.process(np.ones(5))
+    assert np.abs(y).max() < 1e-6
+
 def test_bandpass_passes_band():
     fs = 100
     t = np.arange(fs*20) / fs

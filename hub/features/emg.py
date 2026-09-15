@@ -2,7 +2,7 @@ from __future__ import annotations
 import numpy as np
 from ..types import Event
 from ..calibration import Calibration
-from .dsp import SosFilter, highpass_sos, lowpass_sos, Ladder, clamp01
+from .dsp import SosFilter, highpass_sos, lowpass_sos, Ladder, OnePole, clamp01
 
 class EmgFeatures:
     def __init__(self, side: str, fs: float = 2000, feature_rate: float = 50, calibration: Calibration | None = None):
@@ -12,7 +12,7 @@ class EmgFeatures:
         self.lp = SosFilter(lowpass_sos(fs, 10, order=2), 8)
         self.env = np.zeros(8)
         self.ladder = Ladder(feature_rate)
-        self.prev_total = 0.0
+        self.env_mid = OnePole(feature_rate, 2.0)
         self.onset_t = -1.0
         self._events: list[Event] = []
         self.p = f"/arm/{side}/emg"
@@ -40,10 +40,11 @@ class EmgFeatures:
             f[f"{self.p}/centroid"] = float(c % 1.0)
         else:
             f[f"{self.p}/centroid"] = 0.0
-        rise = fast - mid
-        if rise > 0.15 and t - self.onset_t > 0.3:
+        mid_per_channel = self.env_mid.process(env[None, :])[0]
+        rise = env - mid_per_channel
+        if rise.max() > 0.25 and t - self.onset_t > 0.3:
             self.onset_t = t
-            self._events.append(Event(f"{self.p}/onset", t, [int(env.argmax()), clamp01(rise)]))
+            self._events.append(Event(f"{self.p}/onset", t, [int(rise.argmax()), clamp01(rise.max())]))
         return f
 
     def events(self) -> list[Event]:

@@ -14,15 +14,6 @@ def test_qom_rises_with_sway_and_spike_fires():
     cal = Calibration(rest={"/arm/L/imu/qom/fast": 0.0}, max={"/arm/L/imu/qom/fast": 0.02})
     imu = ImuFeatures("/arm/L/imu", fs=fs, calibration=cal)
     t = 0.0
-    # The 0.2 Hz highpass feeding the velocity integrator sees a step at t=0
-    # (az jumps from the filter's zero initial state to the constant 1.0
-    # "gravity" reading), and the leaky integrator (0.999/sample) only bleeds
-    # that transient off over ~20s. Settle it here before measuring "quiet",
-    # the way a real rig would discard its first seconds after power-on.
-    for i in range(500):
-        t += 1 / fs
-        imu.push(_sifi_rows(1, fs, t), t)
-        imu.frame(t)
     quiet = None
     for i in range(300):
         t += 1 / fs

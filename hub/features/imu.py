@@ -21,6 +21,7 @@ class ImuFeatures:
         self.prev_acc = None
         self.spike_t = -1.0
         self.jerk_max = 0.0
+        self._primed = False
         self._events: list[Event] = []
 
     def push(self, data: np.ndarray, t: float) -> None:
@@ -46,6 +47,9 @@ class ImuFeatures:
         self.prev_acc = acc[-1]
         self.jerk_max = max(self.jerk_max, float(jerk))
         # quantity of motion
+        if not self._primed:
+            self.hp1.prime(acc[0])
+            self._primed = True
         a = self.hp1.process(acc)
         v = np.cumsum(a, axis=0) / self.fs + self.vel
         self.vel = v[-1]
@@ -64,7 +68,7 @@ class ImuFeatures:
             f"{self.p}/tilt/roll": clamp01(self.roll / np.pi * 0.5 + 0.5),
             f"{self.p}/yaw": clamp01(self.yaw / np.pi * 0.5 + 0.5),
         }
-        jerk_n = self.cal.normalize(f"{self.p}/jerk", self.jerk_max) if f"{self.p}/jerk" in self.cal.max else min(1.0, self.jerk_max)
+        jerk_n = self.cal.normalize(f"{self.p}/jerk", self.jerk_max)
         if jerk_n > 0.5 and t - self.spike_t > 1.0:
             self.spike_t = t
             self._events.append(Event(f"{self.p}/spike", t, [float(jerk_n)]))
