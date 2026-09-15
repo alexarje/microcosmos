@@ -57,7 +57,7 @@ Five local processes:
 The hub never knows what a scene sounds like. SuperCollider never knows what a sensor is. The
 only contract between them is the feature bus (Section 5) and the scene commands (Section 8).
 
-Ports and addresses (defaults, all configurable in `config/config.yaml`): feature bus OSC to
+Ports and addresses (defaults, configurable in `config/config.yaml` and `config/sc.json`): feature bus OSC to
 SuperCollider on UDP 57120; scene state and simulation state from SuperCollider to the hub on
 UDP 57130; control and visuals WebSocket on localhost 8765.
 
@@ -83,16 +83,20 @@ microcosmos/
   calibration/            YAML per session
   recordings/             session logs (git-ignored)
   config/
-    config.yaml           ports, audio device, output mode, speaker geometry file
-    speaker-hemisphere.yaml  per-driver azimuth, elevation, trim
+    config.yaml           hub: ports, sensors, directories
+    sc.json               SuperCollider: device, output mode, channel count, master level
+    speaker-hemisphere.json  per-driver azimuth, elevation, trim (JSON so sclang can read it)
   docs/superpowers/specs/ this document
 ```
 
 ## 5. The feature bus
 
-The hub sends one OSC bundle at 50 Hz containing every continuous feature, plus discrete event
-messages as they occur. All continuous features are normalised to 0 to 1 against the session
-calibration. Scenes never see raw units.
+The hub sends, at 50 Hz, one `/features/values` message (timestamp followed by every continuous
+feature in a fixed order) and, on start, on any change of the feature set, and every 5 s, a
+`/features/names` message listing the addresses in that order. Discrete events are sent as their
+own address with the timestamp as the first argument. All continuous features are normalised to
+0 to 1 against the session calibration. Scenes never see raw units. On the SuperCollider side the
+values land in one contiguous block of control buses, one per address.
 
 ### 5.1 Three cross-cutting constructs
 
@@ -129,8 +133,9 @@ Head, `/head/...`:
 - `fnirs/hbo`, `fnirs/hbr` normalised against a running baseline
 - `ppg/hr` normalised heart rate; `ppg/beat` event; `ppg/hrv`; `ppg/phase`
 
-Camera, `/cam/...`: `qom/{fast,mid,slow}` from frame difference; `pose/head/{x,y}`,
-`pose/shoulders/{x,y,width}`, `pose/sway` (head displacement from its slow mean).
+Camera, `/cam/...`: `qom/{fast,mid,slow}` from frame difference; `motion/x`, `motion/y` (centroid
+of the difference image). Pose landmarks (`pose/head/{x,y}`, `pose/shoulders/{x,y,width}`,
+`pose/sway`) are planned for a later version once a MediaPipe pose model is bundled.
 
 Microphone, `/mic/...`: `level`, `onset` event, `breath` slow envelope, `breath/phase`.
 
@@ -193,7 +198,7 @@ speaks through the left drivers. Stereo receives a downmix of the same direction
 
 Boot file `sc/microcosmos.scd`: server options with the configured device and channel count,
 JACK through PipeWire, class library from `sc/lib` via `sclang_conf.yaml`, output mode from
-`config/config.yaml`, FeatureBus opened, scene loader listening for scene commands, heartbeat to the
+`config/sc.json`, FeatureBus opened, scene loader listening for scene commands, heartbeat to the
 hub every second.
 
 **FeatureBus.** Every feature address gets a server-side control bus on first appearance, so a
@@ -215,7 +220,7 @@ from sc3-plugins. Pendulum and mass-spring simulations run in the language at 20
 modal frequencies and excitation. Faust models may be added later.
 
 **Output stage.** `Hemisphere` encodes each radiation bus onto six drivers from a geometry file
-(`config/speaker-hemisphere.yaml`: per-driver azimuth, elevation, trim), using gains from the
+(`config/speaker-hemisphere.json`: per-driver azimuth, elevation, trim), using gains from the
 cosine of the angle between the radiation direction and the driver axis, widened by spread,
 followed by a master limiter. `Stereo` implements the same interface as a panner. Switching is
 one setting. If the configured device is absent, the boot file falls back to stereo on the
