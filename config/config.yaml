@@ -1,0 +1,17 @@
+feature_rate: 50
+osc:
+  sc_host: 127.0.0.1
+  sc_port: 57120
+  hub_port: 57130
+control:
+  http_port: 8765
+  ws_port: 8766
+recordings_dir: recordings
+calibration_dir: calibration
+setlist: setlists/default.yaml
+sensors:
+  arm_L: {type: sifi_udp, port: 8841}
+  arm_R: {type: sifi_udp, port: 8842}
+  head: {type: muse_lsl}
+  cam: {type: camera, device: 0, width: 320, height: 240}
+  mic: {type: mic, samplerate: 48000, blocksize: 960}

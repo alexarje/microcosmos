@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "microcosmos-hub"
+version = "0.1.0"
+description = "Sensor hub for the Microcosmos standstill performance environment"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "pyyaml", "python-osc", "pylsl", "websockets", "sounddevice"]
+
+[tool.setuptools]
+packages = ["microcosmos_hub", "microcosmos_hub.features", "microcosmos_hub.sensors", "microcosmos_hub.control"]
+package-dir = {"microcosmos_hub" = "hub", "microcosmos_hub.features" = "hub/features", "microcosmos_hub.sensors" = "hub/sensors", "microcosmos_hub.control" = "hub/control"}
+include-package-data = true
+
+[tool.setuptools.package-data]
+"microcosmos_hub.control" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

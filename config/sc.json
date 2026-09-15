@@ -1,0 +1,9 @@
+{
+  "device": null,
+  "output": "stereo",
+  "numOutputs": 2,
+  "geometry": "config/speaker-hemisphere.json",
+  "hubPort": 57130,
+  "listenPort": 57120,
+  "masterLevel": 0.7
+}
