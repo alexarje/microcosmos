@@ -38,3 +38,42 @@ def test_lsl_sensor_receives_matching_outlet():
         time.sleep(0.05)
     s.stop()
     assert got and got[0].stream == "emg" and got[0].data.shape[1] == 8
+
+def test_udp_sensor_recovers_from_malformed_datagram():
+    got = []
+    s = SifiUdpSensor("arm_L", port=0)
+    s.start(got.append)
+    port = s.port
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.sendto(b"{not valid json!!!", ("127.0.0.1", port))
+    emg = {"packet_type": "emg_armband", "sample_rate": 2000.0, "timestamps": [0],
+           "data": {f"emg{i}": [float(i)] for i in range(8)}}
+    sock.sendto(json.dumps(emg).encode(), ("127.0.0.1", port))
+    time.sleep(0.3)
+    sock.close()
+    s.stop()
+    assert len(got) == 1
+    assert got[0].stream == "emg" and got[0].data.shape == (1, 8)
+    assert list(got[0].data[0]) == [float(i) for i in range(8)]
+
+def test_lsl_sensor_reorders_channels_by_label():
+    info = pylsl.StreamInfo("SiFiBand-EMG (PERM1)", "EMG", 8, 2000, pylsl.cf_float32, "test_sifi_perm")
+    chans = info.desc().append_child("channels")
+    for i in range(8):
+        ch = chans.append_child("channel")
+        # physical channel i carries label emg{7-i}: reversed order
+        ch.append_child_value("label", f"emg{7 - i}")
+    out = pylsl.StreamOutlet(info)
+    got = []
+    s = SifiLslSensor("arm_L", match="PERM1")
+    s.start(got.append)
+    t0 = time.monotonic()
+    row = list(range(8))
+    while not got and time.monotonic() - t0 < 8:
+        out.push_chunk([row])
+        time.sleep(0.05)
+    s.stop()
+    assert got and got[0].stream == "emg"
+    # emitted columns follow emg0..emg7 (expected order), so they come out
+    # as the reverse of the physical-channel values we pushed (0..7)
+    assert list(got[0].data[0]) == [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]

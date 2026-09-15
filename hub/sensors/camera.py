@@ -35,6 +35,9 @@ class CameraSensor(Sensor):
         period = 1.0 / self.fps
         while self.running:
             t0 = time.monotonic()
+            # cap.read() can block past the usual ~0.1 s lifecycle budget if the
+            # capture device stalls; this is inherent to OpenCV's blocking API.
+            # The thread is a daemon, so it never blocks process exit.
             ok, frame = cap.read()
             if ok:
                 g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
