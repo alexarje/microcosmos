@@ -1,0 +1,80 @@
+from __future__ import annotations
+from dataclasses import dataclass, field
+from pathlib import Path
+import numpy as np
+import yaml
+
+@dataclass
+class Calibration:
+    rest: dict = field(default_factory=dict)
+    max: dict = field(default_factory=dict)
+    trigger_threshold: float = 0.6
+
+    @classmethod
+    def empty(cls) -> "Calibration":
+        return cls()
+
+    def normalize(self, address: str, value: float) -> float:
+        lo = self.rest.get(address, 0.0)
+        hi = self.max.get(address, 1.0)
+        if hi - lo < 1e-9:
+            return 0.0
+        v = (value - lo) / (hi - lo)
+        return float(min(1.0, max(0.0, v)))
+
+    def save(self, path) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(yaml.safe_dump({"rest": self.rest, "max": self.max,
+                                              "trigger_threshold": self.trigger_threshold}))
+
+    @classmethod
+    def load(cls, path) -> "Calibration":
+        raw = yaml.safe_load(Path(path).read_text()) or {}
+        return cls(rest=dict(raw.get("rest", {})), max=dict(raw.get("max", {})),
+                   trigger_threshold=float(raw.get("trigger_threshold", 0.6)))
+
+class CalibrationRoutine:
+    TRIGGER_ADDRS = ("/arm/L/emg/total/fast", "/arm/R/emg/total/fast")
+
+    def __init__(self, phases: list[tuple[str, float]]):
+        self.phases = phases
+        self.t0 = None
+        self.samples: dict[str, dict[str, list]] = {name: {} for name, _ in phases}
+
+    def start(self, t: float) -> None:
+        self.t0 = t
+
+    def phase(self, t: float) -> str | None:
+        if self.t0 is None:
+            return None
+        e = t - self.t0
+        for name, dur in self.phases:
+            if e < dur:
+                return name
+            e -= dur
+        return None
+
+    def observe(self, t: float, frame: dict) -> None:
+        ph = self.phase(t)
+        if ph is None:
+            return
+        store = self.samples[ph]
+        for k, v in frame.items():
+            store.setdefault(k, []).append(float(v))
+
+    def result(self) -> Calibration:
+        rest, mx = {}, {}
+        for k, vals in self.samples.get("rest", {}).items():
+            rest[k] = float(np.percentile(vals, 90))
+        for name, _ in self.phases:
+            if name == "rest":
+                continue
+            for k, vals in self.samples[name].items():
+                mx[k] = max(mx.get(k, -np.inf), float(np.percentile(vals, 95)))
+        cal = Calibration(rest=rest, max={k: v for k, v in mx.items() if v > rest.get(k, 0.0)})
+        trig = self.samples.get("trigger", {})
+        if all(a in trig for a in self.TRIGGER_ADDRS):
+            sums = [cal.normalize(self.TRIGGER_ADDRS[0], a) + cal.normalize(self.TRIGGER_ADDRS[1], b)
+                    for a, b in zip(trig[self.TRIGGER_ADDRS[0]], trig[self.TRIGGER_ADDRS[1]])]
+            cal.trigger_threshold = 0.6 * float(np.percentile(sums, 95)) / 2.0
+        return cal
