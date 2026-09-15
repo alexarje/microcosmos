@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json
+import json, threading
 from pathlib import Path
 import numpy as np
 from .types import Sample, Event
@@ -12,38 +12,44 @@ class SessionWriter:
         self._frames = open(self.dir / "frames.f32", "ab")
         self._names = None
         self._events = open(self.dir / "events.jsonl", "a")
+        self._lock = threading.Lock()
 
     def write_meta(self, meta: dict) -> None:
         (self.dir / "meta.json").write_text(json.dumps(meta, indent=1, default=str))
 
     def write_sample(self, s: Sample) -> None:
-        key = (s.sensor, s.stream)
-        if key not in self._files:
-            base = self.dir / "streams" / f"{s.sensor}_{s.stream}"
-            base.with_suffix(".json").write_text(json.dumps({"rate": s.rate, "channels": int(s.data.shape[1])}))
-            self._files[key] = open(base.with_suffix(".f32"), "ab")
-        n = len(s.data)
-        t = s.t - (n - 1 - np.arange(n)) / s.rate
-        rows = np.column_stack([t, np.asarray(s.data, dtype=np.float32)]).astype(np.float32)
-        self._files[key].write(rows.tobytes())
+        with self._lock:
+            key = (s.sensor, s.stream)
+            if key not in self._files:
+                base = self.dir / "streams" / f"{s.sensor}_{s.stream}"
+                base.with_suffix(".json").write_text(json.dumps({"rate": s.rate, "channels": int(s.data.shape[1])}))
+                self._files[key] = open(base.with_suffix(".f32"), "ab")
+            n = len(s.data)
+            t = s.t - (n - 1 - np.arange(n)) / s.rate
+            rows = np.column_stack([t, np.asarray(s.data, dtype=np.float32)]).astype(np.float32)
+            self._files[key].write(rows.tobytes())
 
     def write_frame(self, t: float, names, values) -> None:
-        if self._names != list(names):
-            self._names = list(names)
-            (self.dir / "frames.json").write_text(json.dumps({"names": self._names}))
-        self._frames.write(np.array([t, *values], dtype=np.float32).tobytes())
+        with self._lock:
+            if self._names != list(names):
+                self._names = list(names)
+                (self.dir / "frames.json").write_text(json.dumps({"names": self._names}))
+            self._frames.write(np.array([t, *values], dtype=np.float32).tobytes())
 
     def write_event(self, e: Event) -> None:
-        self._events.write(json.dumps({"address": e.address, "t": e.t, "args": e.args}) + "\n")
+        with self._lock:
+            self._events.write(json.dumps({"address": e.address, "t": e.t, "args": e.args}) + "\n")
 
     def flush(self) -> None:
-        for f in list(self._files.values()) + [self._frames, self._events]:
-            f.flush()
+        with self._lock:
+            for f in list(self._files.values()) + [self._frames, self._events]:
+                f.flush()
 
     def close(self) -> None:
-        self.flush()
-        for f in list(self._files.values()) + [self._frames, self._events]:
-            f.close()
+        with self._lock:
+            for f in list(self._files.values()) + [self._frames, self._events]:
+                f.flush()
+                f.close()
 
 class SessionReader:
     def __init__(self, directory):
