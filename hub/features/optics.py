@@ -23,6 +23,9 @@ class OpticsFeatures:
         self.hr = OnePole(feature_rate, 3.0, initial=70.0)
         self.t_sample = 0.0
         self._events: list[Event] = []
+        # fNIRS levels are baseline-relative and centered at 0.5; a dead
+        # sensor should decay toward that rest level, not toward 0.
+        self.rest_values = {"/head/fnirs/hbo": 0.5, "/head/fnirs/hbr": 0.5}
 
     def push(self, data, t: float) -> None:
         x = np.asarray(data, dtype=float)

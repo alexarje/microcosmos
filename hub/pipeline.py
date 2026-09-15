@@ -1,5 +1,5 @@
 from __future__ import annotations
-import threading
+import logging, threading
 from .config import Config
 from .calibration import Calibration
 from .types import Sample, Event
@@ -10,6 +10,9 @@ from .features.optics import OpticsFeatures
 from .features.mic import MicFeatures
 from .features.cam import CamFeatures
 from .features.fusion import BodyState, ArmPair
+
+log = logging.getLogger(__name__)
+ERROR_LOG_PERIOD = 10.0
 
 class Pipeline:
     def __init__(self, config: Config, calibration: Calibration):
@@ -22,6 +25,12 @@ class Pipeline:
         self.names: list[str] | None = None
         self.scale: dict[str, float] = {}
         self.last_t = None
+        # Per-extractor fallback state for exception containment: the last
+        # frame() that succeeded, and the last time we logged a failure for
+        # that extractor (so a persistently broken extractor logs at most
+        # once every ERROR_LOG_PERIOD seconds instead of spamming per tick).
+        self.last_frames: dict[tuple, dict] = {}
+        self._err_log_t: dict[tuple, float] = {}
 
     def _make(self, sensor: str, stream: str, rate: float):
         if stream == "emg" and sensor.startswith("arm_"):
@@ -59,16 +68,29 @@ class Pipeline:
         frame: dict[str, float] = {}
         events: list[Event] = []
         with self.lock:
-            for (sensor, stream), ex in self.extractors.items():
+            for key, ex in self.extractors.items():
+                sensor, stream = key
                 if ex is None:
                     continue
-                f = ex.frame(t)
-                events += ex.events()
+                try:
+                    f = ex.frame(t)
+                    events += ex.events()
+                    self.last_frames[key] = f
+                except Exception:
+                    last_log = self._err_log_t.get(key, -1e9)
+                    if t - last_log > ERROR_LOG_PERIOD:
+                        log.exception("extractor %s/%s failed; reusing last good frame", sensor, stream)
+                        self._err_log_t[key] = t
+                    f = self.last_frames.get(key)
+                    if f is None:
+                        continue
                 if alive.get(sensor, True):
                     self.scale[sensor] = 1.0
                 else:
                     self.scale[sensor] = max(0.0, self.scale.get(sensor, 1.0) - dt / 2.0)
-                    f = {k: v * self.scale[sensor] for k, v in f.items()}
+                    scale = self.scale[sensor]
+                    rest = getattr(ex, "rest_values", {})
+                    f = {k: rest.get(k, 0.0) + (v - rest.get(k, 0.0)) * scale for k, v in f.items()}
                 frame.update(f)
         frame.update(self.arms.update(t, frame))
         frame.update(self.body.update(t, frame))

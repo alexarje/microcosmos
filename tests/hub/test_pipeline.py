@@ -24,8 +24,37 @@ def test_dead_sensor_features_decay():
     p = Pipeline(Config(), Calibration.empty())
     p.push(Sample("arm_L", "imu", 0.02, np.array([[1, 0, 0, 0, 0, 0, 1.0]]), 50.0))
     names, v1, _, _ = p.tick(0.02, {"arm_L": True}, {})
-    tilt = dict(zip(names, v1))["/arm/L/imu/tilt/pitch"]
+    d1 = dict(zip(names, v1))
+    tilt = d1["/arm/L/imu/tilt/pitch"]
     assert tilt > 0.4
     for i in range(1, 200):
         names, v, _, _ = p.tick(0.02 + i * 0.02, {"arm_L": False}, {})
-    assert dict(zip(names, v))["/arm/L/imu/tilt/pitch"] < 0.01
+    d = dict(zip(names, v))
+    # tilt/pitch has no motion baseline; it rests at "level" (0.5), not 0.
+    assert abs(d["/arm/L/imu/tilt/pitch"] - 0.5) < 0.01
+    # qom (quantity of motion) has no such rest bias; it decays to 0.
+    assert d["/arm/L/imu/qom/fast"] < 0.01
+
+def test_broken_extractor_keeps_pipeline_alive_and_reuses_last_frame():
+    p = Pipeline(Config(), Calibration.empty())
+    p.push(Sample("arm_L", "emg", 0.02, np.zeros((40, 8)), 2000.0))
+    p.push(Sample("mic", "audio", 0.02, np.zeros((960, 1)), 48000.0))
+    names, values, _, _ = p.tick(0.02, {"arm_L": True, "mic": True}, {})
+    last_good = dict(zip(names, values))
+
+    def boom(t):
+        raise RuntimeError("extractor exploded")
+    p.extractors[("arm_L", "emg")].frame = boom
+
+    names2, values2, _, _ = p.tick(0.04, {"arm_L": True, "mic": True}, {})
+    d2 = dict(zip(names2, values2))
+    # the mic extractor (unaffected) still produces fresh features...
+    assert "/mic/level/fast" in d2
+    # ...and the broken emg extractor's last good frame is reused, not dropped.
+    for k in last_good:
+        if k.startswith("/arm/L/emg/"):
+            assert d2[k] == last_good[k]
+
+    # a second broken tick must not raise or wedge the pipeline either.
+    names3, values3, _, _ = p.tick(0.06, {"arm_L": True, "mic": True}, {})
+    assert "/mic/level/fast" in dict(zip(names3, values3))

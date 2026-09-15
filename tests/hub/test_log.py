@@ -23,6 +23,19 @@ def test_writer_reader_roundtrip(tmp_path):
     samples = list(r.iter_samples(chunk_s=0.01))
     assert samples and all(s.sensor == "arm_L" for s in samples)
 
+def test_writer_is_safe_to_use_after_close(tmp_path):
+    w = SessionWriter(tmp_path / "s")
+    w.write_sample(Sample("arm_L", "emg", 0.01, np.ones((20, 8)), 2000.0))
+    w.write_frame(0.02, ["/a"], [0.1])
+    w.close()
+    # None of these should raise (e.g. ValueError: I/O operation on closed file),
+    # since a sensor thread or the main loop may still call in after close().
+    w.write_sample(Sample("arm_L", "emg", 0.03, np.ones((20, 8)), 2000.0))
+    w.write_frame(0.04, ["/a"], [0.2])
+    w.write_event(Event("/x", 0.04, []))
+    w.flush()
+    w.close()  # close() itself must stay idempotent too
+
 def test_synthetic_session_streams(tmp_path):
     d = make_session(tmp_path / "syn", duration=3.0)
     r = SessionReader(d)

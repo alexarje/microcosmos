@@ -73,13 +73,29 @@ class App:
         self._running = False
         self._recent_events: list = []
         self._osc_in = None
+        self._err_log_t: dict = {}
+
+    def _log_rate_limited(self, key, msg, *args) -> None:
+        """Log at most once every 10 s per key, so a persistently failing
+        sensor/tick doesn't spam the log (or hide behind a single silent
+        failure)."""
+        now = time.monotonic()
+        if now - self._err_log_t.get(key, -1e9) > 10.0:
+            log.warning(msg, *args, exc_info=True)
+            self._err_log_t[key] = now
 
     # ---- wiring -------------------------------------------------------------
     def _on_sample(self, s):
-        self.pipeline.push(s)
+        try:
+            self.pipeline.push(s)
+        except Exception:
+            self._log_rate_limited(("push", s.sensor), "pipeline.push failed for %s/%s", s.sensor, s.stream)
         w = self.writer
         if w:
-            w.write_sample(s)
+            try:
+                w.write_sample(s)
+            except Exception:
+                self._log_rate_limited(("write", s.sensor), "writer.write_sample failed for %s/%s", s.sensor, s.stream)
 
     def _send_scene(self, cmd, *args):
         self.bus.send_scene(cmd, *args)
@@ -168,42 +184,50 @@ class App:
         try:
             while self._running:
                 t = time.monotonic()
-                self._apply_commands()
-                alive = {s.name: s.alive for s in self.sensors}
-                extra = {f"/hub/alive/{n}": 1.0 if a else 0.0 for n, a in alive.items()}
-                extra["/hub/scene/progress"] = self.runner.progress
-                if self.ghost:
-                    extra.update(self.ghost.update(self.runner.elapsed, frame))
-                names, values, events, changed = self.pipeline.tick(t, alive, extra)
-                frame = dict(zip(names, values))
-                if changed or t - last_names > 5.0:
-                    self.bus.send_names(names); last_names = t
-                self.bus.send_values(t, values)
-                for e in events:
-                    self.bus.send_event(e)
-                if self.writer:
-                    self.writer.write_frame(t, names, values)
+                events: list[Event] = []
+                try:
+                    self._apply_commands()
+                    alive = {s.name: s.alive for s in self.sensors}
+                    extra = {f"/hub/alive/{n}": 1.0 if a else 0.0 for n, a in alive.items()}
+                    extra["/hub/scene/progress"] = self.runner.progress
+                    if self.ghost:
+                        extra.update(self.ghost.update(self.runner.elapsed, frame))
+                    names, values, events, changed = self.pipeline.tick(t, alive, extra)
+                    frame = dict(zip(names, values))
+                    if changed or t - last_names > 5.0:
+                        self.bus.send_names(names); last_names = t
+                    self.bus.send_values(t, values)
                     for e in events:
-                        self.writer.write_event(e)
-                if self.routine:
-                    self.routine.observe(t, frame)
-                    if self.routine.phase(t) is None:
-                        self.cal = self.routine.result()
-                        cal_dir = self.root / self.cfg.calibration_dir
-                        self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
-                        self.cal.save(self.cal_file)
-                        self.pipeline.cal.rest, self.pipeline.cal.max = self.cal.rest, self.cal.max
-                        self.trigger.threshold = self.cal.trigger_threshold
-                        self.routine = None
-                        log.info("calibration saved to %s", self.cal_file)
-                spec = self.runner.current
-                if spec and spec.trigger_allowed and self.routine is None and self.trigger.update(t, frame, self.runner.elapsed):
-                    log.info("clench trigger: next scene")
-                    self.runner.next()
-                self.runner.tick()
-                if self.once and self.runner.finished:
-                    break
+                        self.bus.send_event(e)
+                    if self.writer:
+                        self.writer.write_frame(t, names, values)
+                        for e in events:
+                            self.writer.write_event(e)
+                    if self.routine:
+                        self.routine.observe(t, frame)
+                        if self.routine.phase(t) is None:
+                            self.cal = self.routine.result()
+                            cal_dir = self.root / self.cfg.calibration_dir
+                            self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
+                            self.cal.save(self.cal_file)
+                            self.pipeline.cal.rest, self.pipeline.cal.max = self.cal.rest, self.cal.max
+                            self.trigger.threshold = self.cal.trigger_threshold
+                            self.routine = None
+                            log.info("calibration saved to %s", self.cal_file)
+                    spec = self.runner.current
+                    if spec and spec.trigger_allowed and self.routine is None and self.trigger.update(t, frame, self.runner.elapsed):
+                        log.info("clench trigger: next scene")
+                        self.runner.next()
+                    self.runner.tick()
+                except Exception:
+                    log.exception("tick failed")
                 self._recent_events += events
+                if self.once and self.runner.finished:
+                    # Broadcast the final state to the control page before
+                    # exiting, instead of dropping it on the floor.
+                    self.control.broadcast(self.state(frame, self._recent_events))
+                    self._recent_events = []
+                    break
                 if t - last_ui >= 0.1:
                     self.control.broadcast(self.state(frame, self._recent_events)); self._recent_events = []; last_ui = t
                 next_t += period

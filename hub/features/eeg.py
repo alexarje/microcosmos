@@ -17,6 +17,12 @@ class EegFeatures:
         self.base = {k: RunningBaseline(feature_rate, 60.0) for k in self.rel}
         self.asym_base = RunningBaseline(feature_rate, 60.0)
         self.quality = 1.0
+        # Band/asymmetry outputs are baseline-relative and centered at 0.5;
+        # quality defaults to fully-good (1.0). A dead sensor should decay
+        # toward these rest levels, not toward 0.
+        self.rest_values = {f"/head/eeg/band/{b}/{h}": 0.5 for b in BANDS for h in "LR"}
+        self.rest_values["/head/eeg/alpha_asym"] = 0.5
+        self.rest_values["/head/eeg/quality"] = 1.0
 
     def push(self, data, t: float) -> None:
         x = np.asarray(data, dtype=float)

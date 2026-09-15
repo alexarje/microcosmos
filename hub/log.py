@@ -13,12 +13,15 @@ class SessionWriter:
         self._names = None
         self._events = open(self.dir / "events.jsonl", "a")
         self._lock = threading.Lock()
+        self.closed = False
 
     def write_meta(self, meta: dict) -> None:
         (self.dir / "meta.json").write_text(json.dumps(meta, indent=1, default=str))
 
     def write_sample(self, s: Sample) -> None:
         with self._lock:
+            if self.closed:
+                return
             key = (s.sensor, s.stream)
             if key not in self._files:
                 base = self.dir / "streams" / f"{s.sensor}_{s.stream}"
@@ -31,6 +34,8 @@ class SessionWriter:
 
     def write_frame(self, t: float, names, values) -> None:
         with self._lock:
+            if self.closed:
+                return
             if self._names != list(names):
                 self._names = list(names)
                 (self.dir / "frames.json").write_text(json.dumps({"names": self._names}))
@@ -38,15 +43,22 @@ class SessionWriter:
 
     def write_event(self, e: Event) -> None:
         with self._lock:
+            if self.closed:
+                return
             self._events.write(json.dumps({"address": e.address, "t": e.t, "args": e.args}) + "\n")
 
     def flush(self) -> None:
         with self._lock:
+            if self.closed:
+                return
             for f in list(self._files.values()) + [self._frames, self._events]:
                 f.flush()
 
     def close(self) -> None:
         with self._lock:
+            if self.closed:
+                return
+            self.closed = True
             for f in list(self._files.values()) + [self._frames, self._events]:
                 f.flush()
                 f.close()

@@ -23,6 +23,9 @@ class ImuFeatures:
         self.jerk_max = 0.0
         self._primed = False
         self._events: list[Event] = []
+        # Tilt/yaw are angles re-based to a 0..1 "level" range around 0.5, so a
+        # dead sensor's contribution should decay toward level (0.5), not 0.
+        self.rest_values = {f"{prefix}/tilt/pitch": 0.5, f"{prefix}/tilt/roll": 0.5, f"{prefix}/yaw": 0.5}
 
     def push(self, data: np.ndarray, t: float) -> None:
         x = np.asarray(data, dtype=float)
