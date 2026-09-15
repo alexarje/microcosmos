@@ -12,10 +12,31 @@ Radiator {
 	}
 
 	*readGeometry { |path|
-		var raw = File.readAllString(path).parseJSON;
-		^raw["drivers"].collect { |d|
+		var raw, list;
+		if (File.exists(path).not) {
+			("Radiator: geometry file not found: " ++ path ++ ", using default six-driver geometry").warn;
+			^this.prDefaultGeometry
+		};
+		raw = File.readAllString(path).parseJSON;
+		list = raw["drivers"];
+		if (list.isNil) {
+			("Radiator: geometry file has no drivers: " ++ path ++ ", using default six-driver geometry").warn;
+			^this.prDefaultGeometry
+		};
+		^list.collect { |d|
 			(az: d["az"].asString.asFloat, el: d["el"].asString.asFloat, trim: (d["trim"] ? "0").asString.asFloat)
 		}
+	}
+
+	*prDefaultGeometry {
+		^[
+			(az: 0.0, el: 15.0, trim: 0.0),
+			(az: 72.0, el: 15.0, trim: 0.0),
+			(az: 144.0, el: 15.0, trim: 0.0),
+			(az: 216.0, el: 15.0, trim: 0.0),
+			(az: 288.0, el: 15.0, trim: 0.0),
+			(az: 0.0, el: 90.0, trim: 0.0)
+		]
 	}
 
 	*new { |server, drivers, masterLevel = 0.7|

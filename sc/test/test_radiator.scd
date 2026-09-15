@@ -5,6 +5,7 @@ var drivers = Radiator.readGeometry(root +/+ "config/speaker-hemisphere.json");
 var g;
 assert.(drivers.size == 6, "six drivers read");
 assert.(drivers[5].el == 90, "top driver elevation read as number");
+assert.(Radiator.readGeometry("/nonexistent/geometry.json").size == 6, "missing geometry falls back to six drivers");
 g = Hemisphere.gains(0, 0, 0, drivers);
 assert.(g.maxIndex == 0, "front source drives the front driver most");
 assert.((g.squared.sum - 1).abs < 1e-3, "gains are power normalised");

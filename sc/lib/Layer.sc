@@ -38,8 +38,7 @@ Layer {
 		arrayMappings.do { |m|
 			var pb = Bus.control(server, m.features.size);
 			m.features.do { |f, i|
-				mappers = mappers.add(Synth(\mc_map, [\in, fb.bus(f), \out, pb.index + i, \lo, m.lo, \hi, m.hi, \curve, m.curve,
-					\invert, m.invert.binaryValue, \lag, m.lag], group, \addToTail));
+				mappers = mappers.add(this.prMapper(fb.bus(f), pb.index + i, m, \addToTail));
 			};
 			paramBuses = paramBuses.add(pb);
 			extra = extra ++ [m.param, pb.index];
@@ -48,12 +47,16 @@ Layer {
 		radSynth = scene.radiator.synth(outBus, dirBuses[\az], dirBuses[\el], dirBuses[\spread], dirBuses[\amp], scene.attack, scene.radGroup);
 		mappings.do { |m|
 			var pb = Bus.control(server, 1);
-			mappers = mappers.add(Synth(\mc_map, [\in, fb.bus(m.feature), \out, pb, \lo, m.lo, \hi, m.hi, \curve, m.curve,
-				\invert, m.invert.binaryValue, \lag, m.lag], group, \addToHead));
+			mappers = mappers.add(this.prMapper(fb.bus(m.feature), pb, m, \addToHead));
 			paramBuses = paramBuses.add(pb);
 			target = if (#[az, el, spread, amp].includes(m.param)) { radSynth } { synth };
 			target.map(m.param, pb);
 		};
+	}
+
+	prMapper { |inBus, outIndex, m, addAction|
+		^Synth(\mc_map, [\in, inBus, \out, outIndex, \lo, m.lo, \hi, m.hi, \curve, m.curve,
+			\invert, m.invert.binaryValue, \lag, m.lag], group, addAction)
 	}
 
 	set { |...pairs|
