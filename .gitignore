@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# microcosmos
+!sc/lib/
+recordings/
+tools/
