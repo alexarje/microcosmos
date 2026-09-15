@@ -1,0 +1,40 @@
+import json, socket, time
+import numpy as np
+import pylsl
+from microcosmos_hub.sensors.sifi import SifiUdpSensor, SifiLslSensor
+
+def test_udp_sensor_parses_emg_and_imu_packets():
+    got = []
+    s = SifiUdpSensor("arm_L", port=0)
+    s.start(got.append)
+    port = s.port
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    emg = {"packet_type": "emg_armband", "sample_rate": 2000.0, "timestamps": [0, 1, 2],
+           "data": {f"emg{7-i}": [0.1 * i] * 3 for i in range(8)}}
+    imu = {"packet_type": "imu", "sample_rate": 50.0, "timestamps": [0],
+           "data": {"ax": [0.0], "ay": [0.0], "az": [1.0], "qw": [1.0], "qx": [0.0], "qy": [0.0], "qz": [0.0]}}
+    sock.sendto((json.dumps(emg) + "\n").encode(), ("127.0.0.1", port))
+    sock.sendto(json.dumps(imu).encode(), ("127.0.0.1", port))
+    sock.sendto(json.dumps({"packet_type": "status", "data": {}}).encode(), ("127.0.0.1", port))
+    time.sleep(0.3)
+    sock.close()
+    s.stop()
+    streams = {g.stream: g for g in got}
+    assert set(streams) == {"emg", "imu"}
+    assert streams["emg"].data.shape == (3, 8)
+    assert abs(streams["emg"].data[0, 7] - 0.0) < 1e-9 and abs(streams["emg"].data[0, 0] - 0.7) < 1e-9
+    assert streams["imu"].data.shape == (1, 7) and streams["imu"].data[0, 0] == 1.0 and streams["imu"].data[0, 6] == 1.0
+    assert s.alive
+
+def test_lsl_sensor_receives_matching_outlet():
+    info = pylsl.StreamInfo("SiFiBand-EMG (TEST1)", "EMG", 8, 2000, pylsl.cf_float32, "test_sifi_emg")
+    out = pylsl.StreamOutlet(info)
+    got = []
+    s = SifiLslSensor("arm_L", match="TEST1")
+    s.start(got.append)
+    t0 = time.monotonic()
+    while not got and time.monotonic() - t0 < 5:
+        out.push_chunk(np.random.rand(20, 8).astype(np.float32).tolist())
+        time.sleep(0.05)
+    s.stop()
+    assert got and got[0].stream == "emg" and got[0].data.shape[1] == 8
