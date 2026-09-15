@@ -15,3 +15,19 @@ def test_replay_emits_in_order_at_speed(tmp_path):
     assert all(b.t >= a.t for a, b in zip(got, got[1:]))
     assert {g.stream for g in got} == {"imu", "emg"}
     assert time.monotonic() - t0 < 2.0
+
+def test_replay_stop_is_responsive_during_long_gap(tmp_path):
+    d = make_session(tmp_path / "syn2", duration=2.0)
+    got = []
+    # arm_L/imu samples are ~0.02 s apart in synthetic time (iter_samples's
+    # default chunk_s=0.02 at 50 Hz gives 1-sample chunks); at speed=0.01
+    # that stretches to ~2 s real-time gaps, so a naive single sleep(delay)
+    # would sleep for roughly a second or two past stop() being called.
+    s = ReplaySensor(d, speed=0.01, streams=[("arm_L", "imu")])
+    s.start(got.append)
+    time.sleep(0.2)
+    t0 = time.monotonic()
+    s.stop()
+    elapsed = time.monotonic() - t0
+    assert elapsed < 0.5
+    assert s.running is False

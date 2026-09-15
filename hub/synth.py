@@ -7,7 +7,7 @@ from .types import Sample
 def _emit(w, sensor, stream, rate, data, chunk):
     for i in range(0, len(data), chunk):
         block = data[i:i + chunk]
-        t = (i + len(block)) / rate
+        t = (i + len(block) - 1) / rate
         w.write_sample(Sample(sensor, stream, t, block, rate))
 
 def make_session(directory, duration: float = 30.0, seed: int = 0) -> Path:

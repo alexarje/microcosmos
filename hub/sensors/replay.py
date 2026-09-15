@@ -31,9 +31,15 @@ class ReplaySensor(Sensor):
                 if self.streams and (s.sensor, s.stream) not in self.streams:
                     continue
                 due = wall0 + s.t / self.speed
-                delay = due - time.monotonic()
-                if delay > 0:
-                    time.sleep(delay)
+                # Sleep in short increments so a long delay (e.g. at low
+                # speed) doesn't block past stop() being called.
+                while self.running:
+                    remaining = due - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    time.sleep(min(remaining, 0.1))
+                if not self.running:
+                    return
                 self._emit(Sample(s.sensor, s.stream, time.monotonic(), s.data, s.rate))
             if not self.loop:
                 break
