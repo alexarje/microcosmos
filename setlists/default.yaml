@@ -1,0 +1,10 @@
+name: default
+scenes:
+  - {name: sandbox,          duration: 120, crossfade: 4, requires: [],          trigger_allowed: true,  visual: trace}
+  - {name: tension-spectrum, duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: spectrum}
+  - {name: struck-body,      duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: dark}
+  - {name: pendulum,         duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: physical}
+  - {name: automaton,        duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: automaton}
+  - {name: ecosystem,        duration: 420, crossfade: 12, requires: [arm_L, arm_R], trigger_allowed: true, visual: population}
+  - {name: ghost,            duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: trace, ghost: recordings/ghost}
+  - {name: slow-tide,        duration: 420, crossfade: 12, requires: [head], trigger_allowed: true, visual: dark}
