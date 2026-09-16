@@ -1,6 +1,6 @@
 // A scene: a set of layers, event handlers and routines, entered and exited as a whole.
 Scene {
-	var <name, <buildFunc, <group, <radGroup, <layers, <radiator, <server, <routines, <updateFunc, <state, <progress, <fb, <hub, <attack;
+	var <name, <buildFunc, <group, <radGroup, <layers, <radiator, <server, <routines, <updateFunc, <state, <progress, <fb, <hub, <attack, <exitFuncs;
 
 	*new { |name, buildFunc|
 		^super.newCopyArgs(name.asSymbol, buildFunc).init
@@ -12,6 +12,7 @@ Scene {
 		state = ();
 		progress = 0;
 		fb = FeatureBus.instance;
+		exitFuncs = [];
 	}
 
 	enter { |radiator_, hubAddr, attack_ = 0.01|
@@ -53,7 +54,12 @@ Scene {
 		hub !? { hub.sendMsg("/state/" ++ name ++ "/" ++ key, *values) };
 	}
 
+	onExit { |func|
+		exitFuncs = exitFuncs.add(func);
+	}
+
 	exit { |fade = 4|
+		exitFuncs.do(_.value); exitFuncs = [];
 		routines.do(_.stop);
 		routines = [];
 		fb.clearEvents;
