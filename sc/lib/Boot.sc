@@ -27,6 +27,7 @@ Boot {
 			var fb, radiator, loader;
 			fb = FeatureBus(s);
 			radiator = Radiator.load(s, mode, root +/+ cfg["geometry"].asString, cfg["masterLevel"].asString.asFloat);
+			LayerDefs.define;
 			s.sync;
 			loader = SceneLoader(root +/+ "sc/scenes", radiator, hub);
 			Routine { loop { hub.sendMsg('/sc/heartbeat', radiator.class.name.asString); 1.wait } }.play(SystemClock);
