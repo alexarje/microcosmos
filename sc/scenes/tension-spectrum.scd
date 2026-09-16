@@ -1,0 +1,14 @@
+// Tension Spectrum: sixteen partials per arm over two fundamentals tuned to beat; amplitudes from the EMG envelopes;
+// the whole spectrum only appears with stillness and grows with time spent still (inverse microinteraction).
+Scene(\tension_spectrum, { |scene|
+	#[\L, \R].do { |side, i|
+		var feats = (0..7).collect { |c| "/arm/" ++ side ++ "/emg/env/" ++ c };
+		var bank = PartialBank(("bank" ++ side).asSymbol, [55, 55.4][i], feats ++ feats, 0.25);
+		bank.map(\amp, "/body/qom/mid", 0, 1, 2, invert: true, lag: 0.5);
+		bank.map(\gain, "/body/still_time", 0.05, 0.35, -2, lag: 2);
+		bank.map(\detune, "/arm/" ++ side ++ "/imu/qom/mid", 0, 1, 0, false, 0.3);
+		bank.map(\az, "/head/imu/yaw", [-0.7, -0.3][i], [0.3, 0.7][i]);
+		bank.dir(0, 0.2, 0.4);
+		scene.add(bank);
+	};
+})
