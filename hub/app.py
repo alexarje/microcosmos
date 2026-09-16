@@ -16,7 +16,11 @@ from .control.server import ControlServer
 from .sensors.replay import ReplaySensor
 
 log = logging.getLogger(__name__)
-PHASES = [("rest", 30.0), ("clench_L", 5.0), ("clench_R", 5.0), ("trigger", 10.0)]
+# Every phase but "rest" is a source of maxima. "sway" is there for the QoM
+# and camera features: without a phase where the body deliberately moves,
+# their scale is learned from standing still and from arm clenches, and a
+# real sway then pins them at full.
+PHASES = [("rest", 30.0), ("sway", 10.0), ("clench_L", 5.0), ("clench_R", 5.0), ("trigger", 10.0)]
 # SuperCollider is considered dead this long after its last heartbeat.
 SC_TIMEOUT = 3.0
 

@@ -22,8 +22,10 @@ Control page: http://localhost:8765/
 Without hardware: `.venv/bin/python -m microcosmos_hub synth recordings/synthetic --duration 120` then
 `.venv/bin/python -m microcosmos_hub run --replay recordings/synthetic --no-record`.
 
-Calibrate from the control page (30 s rest, 5 s clench per arm, three trigger clenches) or start with `--calibrate`. The newest file in
-`calibration/` is loaded automatically.
+Calibrate from the control page or start with `--calibrate`: 30 s rest (stand still), 10 s gentle deliberate swaying, 5 s maximal clench
+per arm, then 10 s of the two-arm trigger clench performed three times. Rest sets the floor, every other phase sets the ceiling -- the
+swaying phase is what gives the quantity-of-motion and camera features a real scale. The newest file in `calibration/` is loaded
+automatically.
 
 The control page takes key presses while it has focus: right arrow, page down or `n` for the next scene, left arrow, page up or `p` for the
 previous one, and space to pause. A USB pedal that sends page down and page up therefore works as a scene pedal; click the page once so it

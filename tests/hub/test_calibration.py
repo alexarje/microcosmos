@@ -116,3 +116,17 @@ def test_cam_features_survive_raw_mode():
     for i in range(80):
         g = cam2.frame(0.02 * i)
     assert 0.15 < g["/cam/qom/fast"] < 0.25  # raw units reach the routine
+
+def test_sway_phase_is_a_max_source():
+    """The QoM features need a phase where the body actually moves."""
+    from microcosmos_hub.app import PHASES
+    assert [n for n, _ in PHASES] == ["rest", "sway", "clench_L", "clench_R", "trigger"]
+    r = CalibrationRoutine([("rest", 1.0), ("sway", 1.0)])
+    r.start(0.0)
+    for i in range(50):
+        r.observe(0.01 * i, {"/body/qom/mid": 0.02})
+    for i in range(50):
+        r.observe(1.0 + 0.01 * i, {"/body/qom/mid": 0.4})
+    c = r.result()
+    assert abs(c.rest["/body/qom/mid"] - 0.02) < 1e-9
+    assert abs(c.max["/body/qom/mid"] - 0.4) < 1e-9
