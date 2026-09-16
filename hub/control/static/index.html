@@ -53,4 +53,16 @@ ws.onmessage = e => {
   evlog.length = Math.min(evlog.length, 30);
   document.getElementById('events').innerHTML = evlog.join('<br>');
 };
+// Pedal and clicker: most of them send page-turn or arrow keys. Ignored while
+// typing, and modified keys are left to the browser.
+const KEYS = {ArrowRight:'next', PageDown:'next', n:'next', ArrowLeft:'prev', PageUp:'prev', p:'prev', ' ':'pause'};
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = document.activeElement;
+  if (el && (el.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName))) return;
+  const c = KEYS[e.key];
+  if (!c) return;
+  e.preventDefault();
+  cmd({cmd:c});
+});
 </script></body></html>

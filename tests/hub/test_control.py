@@ -68,3 +68,11 @@ def test_stop_is_idempotent_and_releases_resources():
 
     alive = [t for t in threading.enumerate() if t in srv._threads and t.is_alive()]
     assert alive == []
+
+def test_static_page_binds_pedal_keys():
+    """Spec section 8: a pedal or clicker delivering next/previous/pause."""
+    body = (STATIC / "index.html").read_text()
+    assert "keydown" in body
+    for key in ("ArrowRight", "PageDown", "ArrowLeft", "PageUp"):
+        assert key in body
+    assert "activeElement" in body  # not while typing in a field

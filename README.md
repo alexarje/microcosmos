@@ -25,6 +25,10 @@ Without hardware: `.venv/bin/python -m microcosmos_hub synth recordings/syntheti
 Calibrate from the control page (30 s rest, 5 s clench per arm, three trigger clenches) or start with `--calibrate`. The newest file in
 `calibration/` is loaded automatically.
 
+The control page takes key presses while it has focus: right arrow, page down or `n` for the next scene, left arrow, page up or `p` for the
+previous one, and space to pause. A USB pedal that sends page down and page up therefore works as a scene pedal; click the page once so it
+has keyboard focus.
+
 ## Structure
 
 - `hub/` Python sensor hub: sensors, features, calibration, set list, control page, session logs.
