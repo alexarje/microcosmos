@@ -9,12 +9,19 @@ class Calibration:
     rest: dict = field(default_factory=dict)
     max: dict = field(default_factory=dict)
     trigger_threshold: float = 0.6
+    # While a calibration routine runs, the extractors must see the raw units
+    # they measure, not the previous session's normalised scale: otherwise the
+    # routine learns rest/max of already-normalised values and the next session
+    # squashes everything (a raw clench lands mid-range). Not persisted.
+    raw: bool = False
 
     @classmethod
     def empty(cls) -> "Calibration":
         return cls()
 
     def normalize(self, address: str, value: float) -> float:
+        if self.raw:
+            return float(value)
         lo = self.rest.get(address, 0.0)
         hi = self.max.get(address, 1.0)
         if hi - lo < 1e-9:

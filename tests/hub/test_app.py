@@ -49,3 +49,26 @@ def test_app_replays_session_and_runs_setlist(tmp_path):
                for names in names_msgs)
     rec = list((tmp_path / "rec").iterdir())
     assert rec and (rec[0] / "frames.f32").stat().st_size > 0 and (rec[0] / "streams").exists()
+
+
+def _app(tmp_path, **kw):
+    sl = tmp_path / "sl.yaml"
+    sl.write_text("name: t\nscenes:\n  - {name: sandbox, duration: 60.0}\n")
+    cfg = Config(osc=OscConfig(sc_port=57199, hub_port=0), control=ControlConfig(http_port=0, ws_port=0),
+                 recordings_dir=str(tmp_path / "rec"), calibration_dir=str(tmp_path / "cal"),
+                 setlist=str(sl), root=tmp_path)
+    return App(cfg, record=False, **kw)
+
+def test_calibration_observes_raw_units_and_restores_the_scale(tmp_path):
+    app = _app(tmp_path)
+    try:
+        assert app.pipeline.cal.raw is False
+        app.start_calibration()
+        assert app.pipeline.cal.raw is True         # extractors report raw units
+        for i in range(200):                        # one very short synthetic routine
+            app.routine.observe(0.01 * i, {"/arm/L/emg/total/fast": 0.3, "/arm/R/emg/total/fast": 0.3})
+        app._finish_calibration()
+        assert app.pipeline.cal.raw is False        # and normalise again afterwards
+        assert app.routine is None and app.cal_file.exists()
+    finally:
+        app.bus.close()

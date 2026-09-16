@@ -135,7 +135,23 @@ class App:
     def start_calibration(self):
         self.routine = CalibrationRoutine(PHASES)
         self.routine.start(time.monotonic())
+        # Observe raw units while the routine runs. Any calibration already
+        # loaded would otherwise normalise the frames the routine learns from,
+        # and the new file would describe normalised values, not the body.
+        self.pipeline.cal.raw = True
         log.info("calibration started: %s", PHASES)
+
+    def _finish_calibration(self):
+        """Save the finished routine's result and put it in force."""
+        self.cal = self.routine.result()
+        cal_dir = self.root / self.cfg.calibration_dir
+        self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
+        self.cal.save(self.cal_file)
+        self.pipeline.cal.raw = False
+        self.pipeline.cal.rest, self.pipeline.cal.max = self.cal.rest, self.cal.max
+        self.trigger.threshold = self.cal.trigger_threshold
+        self.routine = None
+        log.info("calibration saved to %s", self.cal_file)
 
     def command(self, c: dict):
         with self._lock:
@@ -206,14 +222,7 @@ class App:
                     if self.routine:
                         self.routine.observe(t, frame)
                         if self.routine.phase(t) is None:
-                            self.cal = self.routine.result()
-                            cal_dir = self.root / self.cfg.calibration_dir
-                            self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
-                            self.cal.save(self.cal_file)
-                            self.pipeline.cal.rest, self.pipeline.cal.max = self.cal.rest, self.cal.max
-                            self.trigger.threshold = self.cal.trigger_threshold
-                            self.routine = None
-                            log.info("calibration saved to %s", self.cal_file)
+                            self._finish_calibration()
                     spec = self.runner.current
                     if spec and spec.trigger_allowed and self.routine is None and self.trigger.update(t, frame, self.runner.elapsed):
                         log.info("clench trigger: next scene")
