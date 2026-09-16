@@ -180,10 +180,18 @@ class App:
                 "events": [[e.address, e.t, e.args] for e in events], "runner": self.runner.state(),
                 "alive": {s.name: s.alive for s in self.sensors},
                 "trigger": {"held": self.trigger.held_s, "hold": self.trigger.hold_s, "threshold": self.trigger.threshold},
-                "sc": {"alive": time.monotonic() - self.sc_last < 3.0, "state": self.sc_state},
+                # A copy: the OSC-in thread inserts into sc_state while the
+                # control server JSON-encodes this, and encoding iterates.
+                "sc": {"alive": time.monotonic() - self.sc_last < 3.0, "state": dict(self.sc_state)},
                 "calibration": {"phase": self.routine.phase(time.monotonic()) if self.routine else None,
                                 "file": str(self.cal_file) if self.cal_file else None},
                 "recording": str(self.writer.dir) if self.writer else None}
+
+    def _broadcast(self, frame: dict, events: list) -> None:
+        try:
+            self.control.broadcast(self.state(frame, events))
+        except Exception:
+            self._log_rate_limited("broadcast", "control.broadcast failed")
 
     def run(self):
         self._running = True
@@ -238,11 +246,11 @@ class App:
                 if self.once and self.runner.finished:
                     # Broadcast the final state to the control page before
                     # exiting, instead of dropping it on the floor.
-                    self.control.broadcast(self.state(frame, self._recent_events))
+                    self._broadcast(frame, self._recent_events)
                     self._recent_events = []
                     break
                 if t - last_ui >= 0.1:
-                    self.control.broadcast(self.state(frame, self._recent_events)); self._recent_events = []; last_ui = t
+                    self._broadcast(frame, self._recent_events); self._recent_events = []; last_ui = t
                 next_t += period
                 delay = next_t - time.monotonic()
                 if delay > 0:

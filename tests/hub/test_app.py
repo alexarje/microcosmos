@@ -1,4 +1,4 @@
-import threading, time
+import asyncio, json, sys, threading, time
 from pathlib import Path
 from pythonosc.dispatcher import Dispatcher
 from pythonosc.osc_server import ThreadingOSCUDPServer
@@ -71,4 +71,52 @@ def test_calibration_observes_raw_units_and_restores_the_scale(tmp_path):
         assert app.pipeline.cal.raw is False        # and normalise again afterwards
         assert app.routine is None and app.cal_file.exists()
     finally:
+        app.bus.close()
+
+
+class _FakeWs:
+    async def send(self, data):
+        pass
+
+def test_state_snapshots_sc_state(tmp_path):
+    app = _app(tmp_path)
+    try:
+        app.sc_state["/state/a"] = [1.0]
+        st = app.state({}, [])
+        app.sc_state["/state/b"] = [2.0]          # the OSC-in thread, later
+        assert "/state/b" not in st["sc"]["state"]
+    finally:
+        app.bus.close()
+
+def test_broadcast_survives_concurrent_sc_state_writes(tmp_path):
+    """The OSC-in thread inserts and removes /state/* keys while the control
+    server JSON-encodes the same dict. json's C encoder happens to walk a
+    plain dict without yielding the GIL, so the pure-Python encoder is forced
+    here: it is what actually interleaves, and any encoder may."""
+    app = _app(tmp_path)
+    loop = asyncio.new_event_loop()
+    lt = threading.Thread(target=loop.run_forever, daemon=True); lt.start()
+    app.control.loop = loop
+    app.control.clients = {_FakeWs()}
+    stop = threading.Event()
+
+    def churn():
+        i = 0
+        while not stop.is_set():                  # size changes both ways
+            app.sc_state["/state/scene/k%d" % (i % 400)] = [float(i), float(i)]
+            app.sc_state.pop("/state/scene/k%d" % ((i + 200) % 400), None)
+            i += 1
+
+    switch, c_encoder = sys.getswitchinterval(), json.encoder.c_make_encoder
+    sys.setswitchinterval(1e-6)
+    json.encoder.c_make_encoder = None
+    th = threading.Thread(target=churn, daemon=True); th.start()
+    try:
+        for _ in range(200):
+            app.control.broadcast(app.state({"/a": 0.5}, []))
+    finally:
+        stop.set(); th.join(timeout=2.0)
+        sys.setswitchinterval(switch)
+        json.encoder.c_make_encoder = c_encoder
+        loop.call_soon_threadsafe(loop.stop); lt.join(timeout=2.0); loop.close()
         app.bus.close()
