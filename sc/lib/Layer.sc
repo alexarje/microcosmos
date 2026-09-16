@@ -1,11 +1,16 @@
 // One sound layer: a SynthDef instance, its feature mappings, and its radiator synth.
 Layer {
 	var <name, <defName, <args, <mappings, <arrayMappings, <scene, <synth, <radSynth, <outBus, <dirBuses, <mappers, <paramBuses, <group;
-	var <az = 0, <el = 0, <spread = 0.5, <amp = 1;
+	var dirAz = 0, dirEl = 0, dirSpread = 0.5, dirAmp = 1;
 
 	*new { |name, defName, args|
 		^super.newCopyArgs(name, defName, args ? []).init
 	}
+
+	az { ^dirAz }
+	el { ^dirEl }
+	spread { ^dirSpread }
+	amp { ^dirAmp }
 
 	init {
 		mappings = [];
@@ -15,15 +20,19 @@ Layer {
 	}
 
 	map { |param, feature, lo = 0, hi = 1, curve = 0, invert = false, lag = 0.05|
-		mappings = mappings.add((param: param.asSymbol, feature: feature, lo: lo, hi: hi, curve: curve, invert: invert, lag: lag));
+		mappings = mappings.add((param: param.asSymbol, feature: feature, lo: lo, hi: hi, curve: curve, inverted: invert, lag: lag));
 	}
 
 	mapArray { |param, features, lo = 0, hi = 1, curve = 0, invert = false, lag = 0.05|
-		arrayMappings = arrayMappings.add((param: param.asSymbol, features: features, lo: lo, hi: hi, curve: curve, invert: invert, lag: lag));
+		arrayMappings = arrayMappings.add((param: param.asSymbol, features: features, lo: lo, hi: hi, curve: curve, inverted: invert, lag: lag));
 	}
 
-	dir { |az_ = 0, el_ = 0, spread_ = 0.5, amp_ = 1|
-		az = az_; el = el_; spread = spread_; amp = amp_;
+	dir { |az, el, spread, amp|
+		az !? { dirAz = az };
+		el !? { dirEl = el };
+		spread !? { dirSpread = spread };
+		amp !? { dirAmp = amp };
+		^this
 	}
 
 	play { |scene_|
@@ -34,7 +43,7 @@ Layer {
 		group = Group(scene.group, \addToTail);
 		outBus = Bus.audio(server, 1);
 		dirBuses = (az: Bus.control(server, 1), el: Bus.control(server, 1), spread: Bus.control(server, 1), amp: Bus.control(server, 1));
-		dirBuses[\az].set(az); dirBuses[\el].set(el); dirBuses[\spread].set(spread); dirBuses[\amp].set(amp);
+		dirBuses[\az].set(dirAz); dirBuses[\el].set(dirEl); dirBuses[\spread].set(dirSpread); dirBuses[\amp].set(dirAmp);
 		arrayMappings.do { |m|
 			var pb = Bus.control(server, m.features.size);
 			m.features.do { |f, i|
@@ -56,7 +65,7 @@ Layer {
 
 	prMapper { |inBus, outIndex, m, addAction|
 		^Synth(\mc_map, [\in, inBus, \out, outIndex, \lo, m.lo, \hi, m.hi, \curve, m.curve,
-			\invert, m.invert.binaryValue, \lag, m.lag], group, addAction)
+			\invert, m.inverted.binaryValue, \lag, m.lag], group, addAction)
 	}
 
 	set { |...pairs|

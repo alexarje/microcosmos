@@ -14,7 +14,7 @@ PendulumChain {
 		theta = 0.0 ! n; omega = 0.0 ! n; force = 0.0 ! n; lastSign = 0 ! n;
 		strings = n.collect { |i|
 			var s = WaveguideString(("pend" ++ i).asSymbol, baseFreq * (lengths[0] / lengths[i]).sqrt * #[1, 1.5, 2, 2.5, 3, 4, 5, 6].wrapAt(i), 0.3);
-			s.dir((i / n) - 0.5, 0.2, 0.3);
+			s.dir(az: (i / n) - 0.5, el: 0.2, spread: 0.3);
 			scene.add(s);
 		};
 	}

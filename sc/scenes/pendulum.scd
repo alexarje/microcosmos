@@ -5,7 +5,7 @@ Scene(\pendulum, { |scene|
 	var fb = scene.fb;
 	drone.map(\calm, "/body/qom/slow", 0, 1, 0, true, 2);
 	drone.map(\amp, "/body/still_time", 0.2, 1, -2, false, 2);
-	drone.dir(0, 0, 1);
+	drone.dir(spread: 1);
 	scene.add(drone);
 	scene.every(0.05, {
 		var l = fb.value("/arm/L/imu/tilt/roll") - 0.5, r = fb.value("/arm/R/imu/tilt/roll") - 0.5;

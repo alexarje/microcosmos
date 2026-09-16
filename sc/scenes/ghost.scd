@@ -4,11 +4,11 @@ Scene(\ghost, { |scene|
 	var ghost = PartialBank(\ghost, 110.6, (0..7).collect { |i| "/ghost/arm/L/emg/env/" ++ i } ++ (0..7).collect { |i| "/ghost/arm/R/emg/env/" ++ i }, 0.25);
 	var drone = Drone(\coh, 55, 0.12);
 	live.map(\amp, "/body/qom/mid", 0, 1, 2, true, 0.5);
-	live.dir(-0.15, 0.2, 0.4);
+	live.dir(az: -0.15, el: 0.2, spread: 0.4);
 	ghost.map(\amp, "/ghost/body/qom/mid", 0, 1, 2, true, 0.5);
-	ghost.dir(0.15, 0.2, 0.4);
+	ghost.dir(az: 0.15, el: 0.2, spread: 0.4);
 	drone.map(\calm, "/ghost/coherence", 0, 1);
 	drone.map(\amp, "/ghost/coherence", 0, 1, 3);
-	drone.dir(0, 0.9, 1);
+	drone.dir(el: 0.9, spread: 1);
 	scene.add(live); scene.add(ghost); scene.add(drone);
 })

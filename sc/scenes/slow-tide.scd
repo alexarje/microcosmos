@@ -6,10 +6,10 @@ Scene(\slow_tide, { |scene|
 	drone.map(\calm, "/head/eeg/band/alpha/L", 0, 1, 0, false, 5);
 	drone.map(\freq, "/head/fnirs/hbo", 44, 52, 0, false, 10);
 	drone.map(\amp, "/body/qom/slow", 0.3, 1, 0, true, 5);
-	drone.dir(0, 0, 1);
+	drone.dir(spread: 1);
 	scene.add(drone);
 	pulse.map(\amp, "/body/still", 0, 1, 0, false, 3);
-	pulse.dir(0, 0.5, 0.8);
+	pulse.dir(el: 0.5, spread: 0.8);
 	scene.add(pulse);
 	scene.every(2, {
 		var hr = fb.value("/head/ppg/hr").linlin(0, 1, 40, 140);

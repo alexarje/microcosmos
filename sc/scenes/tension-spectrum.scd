@@ -8,7 +8,7 @@ Scene(\tension_spectrum, { |scene|
 		bank.map(\gain, "/body/still_time", 0.05, 0.35, -2, lag: 2);
 		bank.map(\detune, "/arm/" ++ side ++ "/imu/qom/mid", 0, 1, 0, false, 0.3);
 		bank.map(\az, "/head/imu/yaw", [-0.7, -0.3][i], [0.3, 0.7][i]);
-		bank.dir(0, 0.2, 0.4);
+		bank.dir(el: 0.2, spread: 0.4);
 		scene.add(bank);
 	};
 })

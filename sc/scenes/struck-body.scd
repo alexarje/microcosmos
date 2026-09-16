@@ -9,7 +9,7 @@ Scene(\struck_body, { |scene|
 	[plate, bell, bowl].do { |b, i|
 		b.map(\bright, "/body/qom/slow", 0.2, 0.8);
 		b.map(\az, "/head/imu/yaw", -0.5, 0.5);
-		b.dir(0, [0.1, 0.4, 0.8][i], [0.3, 0.5, 0.7][i]);
+		b.dir(el: [0.1, 0.4, 0.8][i], spread: [0.3, 0.5, 0.7][i]);
 		scene.add(b);
 	};
 	scene.onEvent('/arm/L/emg/onset', { |a| plate.strike(a[1] / 8, a[2]) });
