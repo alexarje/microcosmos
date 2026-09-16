@@ -120,3 +120,26 @@ def test_broadcast_survives_concurrent_sc_state_writes(tmp_path):
         json.encoder.c_make_encoder = c_encoder
         loop.call_soon_threadsafe(loop.stop); lt.join(timeout=2.0); loop.close()
         app.bus.close()
+
+def test_sc_restart_reloads_the_current_scene(tmp_path):
+    app = _app(tmp_path)
+    sent = []
+    app.bus.send_scene = lambda cmd, *a: sent.append((cmd, a))
+    try:
+        app.runner.start()
+        sent.clear()
+        t = 100.0
+        app.sc_last = -1e9
+        assert app._check_sc_alive(t) is False and sent == []      # never seen
+        app.sc_last = t
+        assert app._check_sc_alive(t) is True                      # first heartbeat
+        assert sent == [("load", ("sandbox",))]
+        sent.clear()
+        assert app._check_sc_alive(t + 1.0) is False and sent == []  # still alive
+        app.sc_last = t - 10.0
+        assert app._check_sc_alive(t + 1.0) is False and sent == []  # gone quiet
+        app.sc_last = t + 2.0
+        assert app._check_sc_alive(t + 2.0) is True                 # restarted
+        assert sent == [("load", ("sandbox",))]
+    finally:
+        app.bus.close()

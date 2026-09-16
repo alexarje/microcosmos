@@ -17,6 +17,8 @@ from .sensors.replay import ReplaySensor
 
 log = logging.getLogger(__name__)
 PHASES = [("rest", 30.0), ("clench_L", 5.0), ("clench_R", 5.0), ("trigger", 10.0)]
+# SuperCollider is considered dead this long after its last heartbeat.
+SC_TIMEOUT = 3.0
 
 def build_sensors(cfg: Config) -> list:
     out = []
@@ -67,6 +69,7 @@ class App:
         self.calibrate_at_start = calibrate
         self.ghost: GhostSource | None = None
         self.sc_last = -1e9
+        self.sc_alive = False
         self.sc_state: dict = {}
         self._pending: list[dict] = []
         self._lock = threading.Lock()
@@ -182,10 +185,27 @@ class App:
                 "trigger": {"held": self.trigger.held_s, "hold": self.trigger.hold_s, "threshold": self.trigger.threshold},
                 # A copy: the OSC-in thread inserts into sc_state while the
                 # control server JSON-encodes this, and encoding iterates.
-                "sc": {"alive": time.monotonic() - self.sc_last < 3.0, "state": dict(self.sc_state)},
+                "sc": {"alive": time.monotonic() - self.sc_last < SC_TIMEOUT, "state": dict(self.sc_state)},
                 "calibration": {"phase": self.routine.phase(time.monotonic()) if self.routine else None,
                                 "file": str(self.cal_file) if self.cal_file else None},
                 "recording": str(self.writer.dir) if self.writer else None}
+
+    def _check_sc_alive(self, t: float) -> bool:
+        """Track SuperCollider's heartbeat. A restarted engine comes up with no
+        scene loaded and would stay silent for the rest of the set, so on a
+        dead->alive transition the current scene is loaded again (a load, not
+        an exit-then-load: there is nothing to fade out). Returns whether a
+        reload was sent."""
+        alive = t - self.sc_last < SC_TIMEOUT
+        sent = False
+        if alive and not self.sc_alive:
+            spec = self.runner.current
+            if spec is not None:
+                self.bus.send_scene("load", spec.name)
+                log.info("SuperCollider heartbeat back: reloading scene %s", spec.name)
+                sent = True
+        self.sc_alive = alive
+        return sent
 
     def _broadcast(self, frame: dict, events: list) -> None:
         try:
@@ -240,6 +260,7 @@ class App:
                         log.info("clench trigger: next scene")
                         self.runner.next()
                     self.runner.tick()
+                    self._check_sc_alive(t)
                 except Exception:
                     log.exception("tick failed")
                 self._recent_events += events
