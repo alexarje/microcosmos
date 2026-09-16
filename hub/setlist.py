@@ -112,7 +112,9 @@ class ClenchTrigger:
         self.last_fire = -1e9
 
     def update(self, t: float, frame: dict, scene_elapsed: float) -> bool:
-        v = (frame.get(self.L, 0.0) + frame.get(self.R, 0.0)) / 2.0
+        # Both arms, not the average: the spec's trigger is a two-arm clench,
+        # and an average lets one hard-clenched arm carry a relaxed one.
+        v = min(frame.get(self.L, 0.0), frame.get(self.R, 0.0))
         fired = False
         if v >= self.threshold:
             if self.above_since is None:

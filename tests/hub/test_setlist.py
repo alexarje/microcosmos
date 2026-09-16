@@ -51,3 +51,18 @@ def test_clench_trigger_fires_only_after_hold_and_release():
     for t in (7.0, 7.5, 8.2):
         tr.update(t, hi, 12)
     assert not tr.update(8.3, lo, 12)
+
+def test_clench_trigger_needs_both_arms():
+    """Spec section 11: a single-arm clench is a false positive."""
+    tr = ClenchTrigger(threshold=0.5, hold_s=1.0, lockout_s=5.0, refractory_s=2.0)
+    one = {"/arm/L/emg/total/fast": 1.0, "/arm/R/emg/total/fast": 0.1}
+    both = {"/arm/L/emg/total/fast": 0.8, "/arm/R/emg/total/fast": 0.8}
+    lo = {"/arm/L/emg/total/fast": 0.1, "/arm/R/emg/total/fast": 0.1}
+    for t in (0.0, 1.0, 2.0, 3.0, 4.0):          # one arm, held well past hold_s
+        assert not tr.update(t, one, 10.0)
+    assert tr.held_s == 0.0
+    assert not tr.update(5.0, lo, 10.0)          # and released: still no fire
+    for t in (6.0, 7.0, 8.0):                    # both arms
+        assert not tr.update(t, both, 20.0)
+    assert tr.held_s >= 1.0
+    assert tr.update(9.0, lo, 20.0)

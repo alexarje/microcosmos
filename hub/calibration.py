@@ -81,7 +81,8 @@ class CalibrationRoutine:
         cal = Calibration(rest=rest, max={k: v for k, v in mx.items() if v > rest.get(k, 0.0)})
         trig = self.samples.get("trigger", {})
         if all(a in trig for a in self.TRIGGER_ADDRS):
-            sums = [cal.normalize(self.TRIGGER_ADDRS[0], a) + cal.normalize(self.TRIGGER_ADDRS[1], b)
+            # The trigger is the weaker arm, so calibrate against the weaker arm.
+            both = [min(cal.normalize(self.TRIGGER_ADDRS[0], a), cal.normalize(self.TRIGGER_ADDRS[1], b))
                     for a, b in zip(trig[self.TRIGGER_ADDRS[0]], trig[self.TRIGGER_ADDRS[1]])]
-            cal.trigger_threshold = 0.6 * float(np.percentile(sums, 95)) / 2.0
+            cal.trigger_threshold = 0.6 * float(np.percentile(both, 95))
         return cal
