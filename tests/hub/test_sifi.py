@@ -77,3 +77,37 @@ def test_lsl_sensor_reorders_channels_by_label():
     # emitted columns follow emg0..emg7 (expected order), so they come out
     # as the reverse of the physical-channel values we pushed (0..7)
     assert list(got[0].data[0]) == [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]
+
+def test_lsl_sensor_drops_a_silent_inlet_and_rediscovers():
+    """A bridge that stops sending (or is restarted) must not leave the sensor
+    bound to a dead inlet for the rest of the session."""
+    info = pylsl.StreamInfo("SiFiBand-EMG (QUIET1)", "EMG", 8, 2000, pylsl.cf_float32, "test_sifi_quiet_a")
+    out = pylsl.StreamOutlet(info)
+    got = []
+    s = SifiLslSensor("arm_L", match="QUIET1")
+    s.start(got.append)
+    try:
+        t0 = time.monotonic()
+        while not got and time.monotonic() - t0 < 8:
+            out.push_chunk(np.random.rand(10, 8).astype(np.float32).tolist())
+            time.sleep(0.05)
+        assert got, "sensor never received from the first outlet"
+        assert s.inlet_streams == ["emg"]
+
+        got.clear()                      # the outlet goes quiet but stays up
+        t0 = time.monotonic()
+        while s.inlet_streams and time.monotonic() - t0 < 8:
+            time.sleep(0.1)
+        assert s.inlet_streams == [], "silent inlet was never dropped"
+        assert not got
+
+        # a replacement bridge appears under the same stream name
+        info2 = pylsl.StreamInfo("SiFiBand-EMG (QUIET1)", "EMG", 8, 2000, pylsl.cf_float32, "test_sifi_quiet_b")
+        out2 = pylsl.StreamOutlet(info2)
+        t0 = time.monotonic()
+        while not got and time.monotonic() - t0 < 12:
+            out2.push_chunk(np.random.rand(10, 8).astype(np.float32).tolist())
+            time.sleep(0.05)
+        assert got and got[0].stream == "emg", "sensor did not resume after re-discovery"
+    finally:
+        s.stop()
