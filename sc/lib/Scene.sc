@@ -75,7 +75,7 @@ Scene {
 
 // Loads scene files on command from the hub.
 SceneLoader {
-	var <dir, <radiator, <hub, <current, <pending, <lastFade = 0.01, fb, oscFuncs, dependant;
+	var <dir, <radiator, <hub, <current, <currentFile, <pending, <lastFade = 0.01, fb, oscFuncs, dependant;
 
 	*new { |dir, radiator, hub|
 		^super.newCopyArgs(dir, radiator, hub).init
@@ -88,7 +88,21 @@ SceneLoader {
 			OSCFunc({ |msg| { this.exit(msg[1].asFloat) }.defer }, '/scene/exit'),
 			OSCFunc({ |msg| current !? { current.update(msg[1].asFloat) } }, '/scene/progress')
 		];
-		dependant = { |obj, what| if (what == \names and: { pending.notNil }) { { this.load(pending) }.defer } };
+		dependant = { |obj, what, arrived|
+			if (what == \names) {
+				if (pending.notNil) {
+					{ this.load(pending) }.defer
+				} {
+					// A feature the scene asked for has just appeared: it is
+					// bound to the zero bus until the scene is built again.
+					if (current.notNil and: { arrived.notNil } and: { arrived.isEmpty.not }) {
+						("SceneLoader: features arrived (" ++ arrived.join(", ")
+							++ "), reloading " ++ currentFile).postln;
+						{ this.exit(1); this.load(currentFile) }.defer;
+					};
+				};
+			};
+		};
 		fb.addDependant(dependant);
 	}
 
@@ -101,6 +115,7 @@ SceneLoader {
 		if (scene.isKindOf(Scene).not) { ("SceneLoader: " ++ path ++ " did not return a Scene").warn; ^this };
 		if (current.notNil) { this.exit(lastFade) };
 		current = scene;
+		currentFile = name;
 		scene.enter(radiator, hub, lastFade);
 		("scene: " ++ name).postln;
 	}

@@ -21,7 +21,9 @@ SystemClock.sched(0.3, {
 });
 SystemClock.sched(0.8, {
 	assert.(loader.current.notNil and: { loader.current.name == \_test }, "scene loaded after names");
-	assert.(loader.current.state[\built] == true, "build function ran");
+	assert.(loader.current.state[\built] == 1, "build function ran");
+	assert.(loader.currentFile == "_test", "loader remembers the file it loaded");
+	assert.(loader.current.state[\late].index == fb.zero.index, "a feature the hub lacks is the zero bus");
 	me.sendMsg('/x/ping', 1.0, 7);
 	me.sendMsg('/scene/progress', 0.25);
 	nil
@@ -29,10 +31,19 @@ SystemClock.sched(0.8, {
 SystemClock.sched(1.2, {
 	assert.(loader.current.state[\ping] == [1.0, 7], "scene event handler called");
 	assert.(loader.current.state[\p] == 0.25, "progress delivered");
+	// The feature the scene asked for turns up late, as it does when a sensor
+	// comes up after the scene was loaded.
+	me.sendMsg('/features/names', "/a", "/b", "/x/late");
+	me.sendMsg('/features/values', 1.0, 0.2, 0.4, 0.6);
+	nil
+});
+SystemClock.sched(2.0, {
+	assert.(loader.current.notNil and: { loader.current.state[\built] == 2 }, "scene re-entered when a feature arrived");
+	assert.(loader.current.state[\late].index != fb.zero.index, "the rebuilt scene binds to the real bus");
 	me.sendMsg('/scene/exit', 0.1);
 	nil
 });
-SystemClock.sched(1.6, {
+SystemClock.sched(2.6, {
 	assert.(loader.current.isNil, "scene exited");
 	if (failed) { 1.exit } { 0.exit };
 	nil

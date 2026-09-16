@@ -98,10 +98,11 @@ class App:
                 self._log_rate_limited(("write", s.sensor), "writer.write_sample failed for %s/%s", s.sensor, s.stream)
 
     def _send_scene(self, cmd, *args):
-        self.bus.send_scene(cmd, *args)
+        spec = self.runner.current if cmd == "load" else None
         if cmd == "load":
-            spec = self.runner.current
-            log.info("scene load: %s", spec.name if spec else None)
+            # Build the ghost before the load command goes out, so its
+            # /ghost/* names are part of the very next /features/names
+            # message rather than appearing a scene-load later.
             self.ghost = None
             if spec and spec.ghost:
                 p = self.root / spec.ghost
@@ -109,6 +110,9 @@ class App:
                     self.ghost = GhostSource(p, feature_rate=self.cfg.feature_rate)
                 else:
                     log.warning("ghost session %s not found", p)
+        self.bus.send_scene(cmd, *args)
+        if cmd == "load":
+            log.info("scene load: %s", spec.name if spec else None)
             if self.writer:
                 self.writer.write_event(Event("/scene/load", time.monotonic(), [spec.name if spec else ""]))
 
