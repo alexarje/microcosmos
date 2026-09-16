@@ -31,6 +31,22 @@ The control page takes key presses while it has focus: right arrow, page down or
 previous one, and space to pause. A USB pedal that sends page down and page up therefore works as a scene pedal; click the page once so it
 has keyboard focus.
 
+## First morning
+
+A checklist for the first session with the bands on, in order.
+
+1. Start the sound engine first (`sc/run.sh`), then the hub (`.venv/bin/python -m microcosmos_hub run`). The hub reloads the current scene
+   when SuperCollider's heartbeat comes back, so restarting the engine mid-session is safe, but starting it first saves a scene reload.
+2. Open the control page and check the sensor chips are green. The page binds to 0.0.0.0, so it is reachable from anywhere on the LAN --
+   fine at home, worth knowing in a venue.
+3. Units check, before calibrating anything: with the bands on, load the sandbox scene and watch the EMG meters. They should sit well below
+   1.0 at rest and move when you clench. Meters pinned at 1.0 or dead at 0.0 mean the scale is wrong, not the body.
+4. Run the calibration once, from an empty `calibration/` directory. Follow the phases on the page: stand still, sway gently, clench each
+   arm, then the two-arm trigger clench three times.
+5. Check the trigger meter needs both arms: clench one arm hard and it should not move; clench both and it fills in two seconds.
+6. For the hemisphere, set `device` and `"output": "hemisphere"` in `config/sc.json`, using the device name that `spikes/sc_6ch.scd` prints,
+   and fill `config/speaker-hemisphere.json` with the real driver order and angles.
+
 ## Structure
 
 - `hub/` Python sensor hub: sensors, features, calibration, set list, control page, session logs.
@@ -79,4 +95,12 @@ reads the file each time the scene is loaded.
 ## Not yet done
 
 Camera pose landmarks, the projected visuals, the Mind Monitor OSC fallback, the hardware spikes in `spikes/README.md`, and calibration
-of real EMG/IMU scales (the thresholds shipped here were all set on synthetic data, not a real body).
+of real EMG/IMU scales (the thresholds shipped here were all set on synthetic data, not a real body). Also missing, from the spec's
+feature list and layer list:
+
+- `/arm/<side>/imu/quat`: the quaternion is read from the band but not published; only tilt, heading and QoM are.
+- `/hub/scene/name`, `/hub/scene/index` and `/hub/scene/elapsed`: only `/hub/scene/progress` reaches the feature bus. The rest is on the
+  control page's WebSocket state.
+- `/body/still_time` is published in raw seconds, not also normalised over 0 to 300 s as the spec asks.
+- The `MassSpring` layer of spec section 7. `PendulumChain` covers the physical-system paradigm for now.
+- The IMU spike threshold is set on synthetic data; it needs a pass on real accelerometer units before it can be trusted.

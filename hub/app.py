@@ -120,6 +120,11 @@ class App:
         self.bus.send_scene(cmd, *args)
         if cmd == "load":
             log.info("scene load: %s", spec.name if spec else None)
+            alive = {s.name for s in self.sensors if s.alive}
+            missing = [n for n in (spec.requires if spec else ()) if n not in alive]
+            if missing:
+                log.warning("scene %s requires %s, which %s not alive", spec.name, ", ".join(missing),
+                            "is" if len(missing) == 1 else "are")
             if self.writer:
                 self.writer.write_event(Event("/scene/load", time.monotonic(), [spec.name if spec else ""]))
 
@@ -222,6 +227,10 @@ class App:
         self._start_osc_in()
         self.control.start()
         log.info("control page: http://localhost:%d/", self.control.http_port)
+        http, ws = self.cfg.control.http_port, self.cfg.control.ws_port
+        if 0 not in (http, ws) and ws != http + 1:
+            log.warning("control ws_port %d is not http_port %d + 1; the page derives the websocket "
+                        "port from its own port and will not connect", ws, http)
         for s in self.sensors:
             s.start(self._on_sample)
         if self.record_wanted:
@@ -266,7 +275,7 @@ class App:
                     self.runner.tick()
                     self._check_sc_alive(t)
                 except Exception:
-                    log.exception("tick failed")
+                    self._log_rate_limited("tick", "tick failed")
                 self._recent_events += events
                 if self.once and self.runner.finished:
                     # Broadcast the final state to the control page before

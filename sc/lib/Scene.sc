@@ -64,7 +64,10 @@ Scene {
 		routines = [];
 		fb.clearEvents;
 		layers.do { |l| l.release(fade) };
-		SystemClock.sched(fade + 0.5, {
+		// At least two seconds: a simulation layer's own release (a ringing
+		// string, a decaying bank) runs 1 to 2 s past the crossfade, and
+		// freeing the group under it cuts it off.
+		SystemClock.sched(max(fade, 2) + 0.5, {
 			group.free;
 			radGroup.free;
 			layers.do(_.freeBuses);

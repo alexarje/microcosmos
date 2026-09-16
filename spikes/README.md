@@ -33,7 +33,7 @@ another machine on the same network; LSL streams cross the network and the hub i
 
 Set `config/sc.json`: `"output": "hemisphere"`, `"numOutputs": 6`, and `"device"` to the interface name shown by the script.
 
-    MICROCOSMOS_ROOT=$PWD QT_QPA_PLATFORM=offscreen sclang -l sc/sclang_conf.yaml spikes/sc_6ch.scd
+    source sc/sc-env.sh && mc_write_sclang_conf sc/sclang_conf.yaml && sclang -l sc/sclang_conf.yaml spikes/sc_6ch.scd
 
 If scsynth cannot open the device, start it through PipeWire's JACK layer: `pw-jack sclang ...`, or set `"device": null` and pick the interface as
 the PipeWire default. Fill `config/speaker-hemisphere.json` with the real driver order and angles.

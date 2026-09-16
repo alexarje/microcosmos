@@ -19,5 +19,7 @@ g = Hemisphere.gains(0, 1, 0, drivers);
 assert.(g.maxIndex == 5, "upward source drives the top driver");
 assert.(Radiator.load(Server.default, "stereo", root +/+ "config/speaker-hemisphere.json", 0.7).class == Stereo, "stereo mode loads Stereo");
 assert.(Radiator.load(Server.default, "hemisphere", root +/+ "config/speaker-hemisphere.json", 0.7).class == Hemisphere, "hemisphere mode loads Hemisphere");
+assert.(try { Hemisphere(Server.default, drivers.copyRange(0, 3), 0.7); false } { |e| e.errorString.containsi("six drivers") },
+	"Hemisphere refuses a geometry that is not six drivers");
 if (failed) { 1.exit } { 0.exit };
 )

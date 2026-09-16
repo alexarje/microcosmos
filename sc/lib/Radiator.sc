@@ -106,6 +106,14 @@ Hemisphere : Radiator {
 	numChannels { ^6 }
 	defName { ^\mc_rad6 }
 
+	init {
+		if (drivers.size != 6) {
+			Error("Hemisphere needs exactly six drivers, got " ++ drivers.size
+				++ ". Fix the drivers list in the geometry file, or set \"output\": \"stereo\" in config/sc.json.").throw;
+		};
+		^super.init
+	}
+
 	*gains { |az, el, spread, drivers|
 		var azr = az * 2pi, elr = el * 0.5pi;
 		var r = [sin(azr) * cos(elr), cos(azr) * cos(elr), sin(elr)];
