@@ -1,4 +1,5 @@
 from __future__ import annotations
+from collections import deque
 import numpy as np
 from ..types import Event
 from ..calibration import Calibration
@@ -12,7 +13,7 @@ class MicFeatures:
         self.ladder = Ladder(feature_rate)
         self.breath_lp = OnePole(feature_rate, 0.5)
         self.breath_mean = OnePole(feature_rate, 10.0)
-        self.period = OnePole(feature_rate, 20.0, initial=4.0)
+        self.periods = deque([4.0], maxlen=5)
         self.above = False
         self.last_in = None
         self.onset_t = -1.0
@@ -26,6 +27,12 @@ class MicFeatures:
         db = 20 * np.log10(rms)
         self.level = clamp01((db + 60.0) / 60.0)
 
+    @property
+    def period(self) -> float:
+        """Median of the last five breaths. A one-pole filter here was tuned for 50 updates a second but
+        updated once per breath, so it never left its initial 4 s."""
+        return float(np.median(self.periods))
+
     def frame(self, t: float) -> dict:
         lvl = self.cal.normalize("/mic/level/fast", self.level)
         fast, mid, slow = self.ladder.process(lvl)
@@ -36,12 +43,12 @@ class MicFeatures:
         bm = float(self.breath_mean.process(np.array([b]))[0])
         above = b > bm
         if above and not self.above and (self.last_in is None or t - self.last_in > 1.5):
-            if self.last_in is not None:
-                self.period.process(np.array([t - self.last_in]))
+            if self.last_in is not None and t - self.last_in < 15:
+                self.periods.append(t - self.last_in)
             self.last_in = t
-            self._events.append(Event("/mic/breath/in", t, [float(self.period.value)]))
+            self._events.append(Event("/mic/breath/in", t, [self.period]))
         self.above = above
-        per = max(0.5, float(self.period.value))
+        per = max(0.5, self.period)
         phase = ((t - self.last_in) / per) % 1.0 if self.last_in is not None else 0.0
         return {"/mic/level/fast": clamp01(fast), "/mic/level/mid": clamp01(mid), "/mic/level/slow": clamp01(slow),
                 "/mic/breath": clamp01(b), "/mic/breath/phase": clamp01(phase)}

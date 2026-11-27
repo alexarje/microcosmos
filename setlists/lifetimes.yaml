@@ -1,0 +1,14 @@
+# Lifetimes launch, Litteraturhuset, 30 November 2026. About 8 minutes.
+# Plan: Aktiv/2026-11-30-Lifetimes launch/PLAN.md in Dropbox.
+# Existing scenes stand in for the two still to build: grid (section I) and ladder (sections II and III).
+# Run with --no-record: the camera faces the audience, and a recording would save its frames.
+name: lifetimes
+scenes:
+  # I. The room: mains drone and the audience's motion. Stand-in for grid.
+  - {name: slow-tide,        duration: 90,  crossfade: 8,  requires: [head],               trigger_allowed: true, visual: dark}
+  # II. Free flow: body layers enter one by one, each at its own tempo. Stand-in for ladder, sync 0.
+  - {name: pendulum,         duration: 90,  crossfade: 8,  requires: [arm_L, arm_R],       trigger_allowed: true, visual: physical}
+  # III. Synchronised flow: the layers pulled onto one grid. Stand-in for ladder, sync 0 to 1.
+  - {name: automaton,        duration: 150, crossfade: 6,  requires: [arm_L, arm_R, mic],  trigger_allowed: true, visual: automaton}
+  # IV. Jam: only stillness sounds; the spectrum grows with time spent still.
+  - {name: tension-spectrum, duration: 120, crossfade: 12, requires: [arm_L, arm_R],       trigger_allowed: true, visual: spectrum}

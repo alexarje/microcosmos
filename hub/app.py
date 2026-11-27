@@ -42,6 +42,9 @@ def build_sensors(cfg: Config) -> list:
                 from .sensors.camera import CameraSensor
                 out.append(CameraSensor(name, device=int(spec.get("device", 0)), width=int(spec.get("width", 80)),
                                         height=int(spec.get("height", 60)), fps=float(spec.get("fps", 15))))
+            elif kind == "flow_ble":
+                from .sensors.flow import FlowBleSensor
+                out.append(FlowBleSensor(name, address=spec.get("address"), rate=float(spec.get("rate", 10.0))))
             elif kind == "mic":
                 from .sensors.mic import MicSensor
                 out.append(MicSensor(name, samplerate=int(spec.get("samplerate", 48000)), blocksize=int(spec.get("blocksize", 960)),

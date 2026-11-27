@@ -9,6 +9,7 @@ from .features.eeg import EegFeatures
 from .features.optics import OpticsFeatures
 from .features.mic import MicFeatures
 from .features.cam import CamFeatures
+from .features.belt import BeltFeatures
 from .features.fusion import BodyState, ArmPair
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,9 @@ class Pipeline:
             return OpticsFeatures(fs=rate, feature_rate=self.rate, calibration=self.cal)
         if stream == "audio":
             return MicFeatures(fs=rate, feature_rate=self.rate, calibration=self.cal)
+        if stream == "belt":
+            return BeltFeatures(fs=rate, feature_rate=self.rate, calibration=self.cal,
+                                invert=bool(self.cfg.sensors.get(sensor, {}).get("invert", False)))
         if stream == "frame":
             c = self.cfg.sensors.get("cam", {})
             return CamFeatures(width=int(c.get("width", 80)), height=int(c.get("height", 60)), feature_rate=self.rate, calibration=self.cal)

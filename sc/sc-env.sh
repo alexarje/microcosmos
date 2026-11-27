@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Source this to make SuperCollider available. Prefers a system install; falls back to the
-# unpacked packages under tools/sc (see README, "SuperCollider without root").
+# unpacked packages under tools/sc (see the wiki page "SuperCollider without root").
 # Exports: MICROCOSMOS_ROOT, SC_CLASSLIB_PATHS (colon-separated extra include paths for sclang_conf.yaml).
 _MC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export MICROCOSMOS_ROOT="$_MC_ROOT"

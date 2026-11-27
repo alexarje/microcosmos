@@ -22,3 +22,19 @@ def test_level_onset_and_breath_period():
     assert abs(inh[-1].args[0] - 4.0) < 0.6
     assert 0.0 <= frames[-1]["/mic/breath/phase"] <= 1.0
     assert frames[-1]["/mic/level/fast"] > 0.0
+
+
+def test_breath_period_follows_a_slow_breath():
+    """At 6 s per breath the period must move away from its initial 4 s."""
+    fs, block = 48000, 960
+    m = MicFeatures(fs=fs)
+    rng = np.random.default_rng(1)
+    t, events = 0.0, []
+    for i in range(50 * 60):   # 60 s
+        t += block / fs
+        env = 0.5 + 0.5 * np.sin(2 * np.pi * t / 6.0)
+        m.push(rng.normal(0, 0.05, block) * (0.1 + env), t)
+        m.frame(t)
+        events += m.events()
+    inh = [e for e in events if e.address == "/mic/breath/in"]
+    assert abs(inh[-1].args[0] - 6.0) < 0.6
