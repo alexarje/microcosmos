@@ -130,3 +130,21 @@ def test_pretty_printed_datagram_is_one_packet():
     sensor.stop()
     assert alive
     assert len(got) == 2 and got[0].data.shape == (2, 8)
+
+
+def test_lost_samples_are_dropped_and_do_not_silence_the_arm():
+    """The bridge fills lost samples with null; the rows must go, and the envelope must stay finite."""
+    import numpy as np
+    from microcosmos_hub.sensors.sifi import packet_to_sample
+    from microcosmos_hub.features.emg import EmgFeatures
+    data = {f"emg{i}": [1e-5, None, -2e-5, 3e-5] for i in range(8)}
+    s = packet_to_sample("arm_L", {"packet_type": "emg_armband", "sample_rate": 1600, "data": data}, 0.0)
+    assert s.data.shape == (3, 8) and np.isfinite(s.data).all()
+    f = EmgFeatures("L", fs=1600)
+    rng = np.random.default_rng(1)
+    bad = rng.normal(0, 1e-4, (400, 8)); bad[100:110] = np.nan
+    f.push(bad, 0.0)
+    f.push(rng.normal(0, 1e-4, (800, 8)), 0.5)
+    frame = f.frame(1.0)
+    assert np.isfinite(list(frame.values())).all()
+    assert frame["/arm/L/emg/env/0"] > 0.05      # volts in, a visible meter out, with no calibration

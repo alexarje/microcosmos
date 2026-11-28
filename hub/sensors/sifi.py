@@ -16,12 +16,19 @@ def packet_to_sample(name: str, pkt: dict, t: float) -> Sample | None:
     ptype = pkt.get("packet_type")
     data = pkt.get("data") or {}
     if ptype == "emg_armband" and all(k in data for k in EMG_KEYS):
-        arr = np.column_stack([np.asarray(data[k], dtype=np.float32) for k in EMG_KEYS])
-        return Sample(name, "emg", t, arr, float(pkt.get("sample_rate") or 2000.0))
+        arr = _rows(data, EMG_KEYS)
+        return Sample(name, "emg", t, arr, float(pkt.get("sample_rate") or 2000.0)) if len(arr) else None
     if ptype == "imu" and all(k in data for k in IMU_KEYS):
-        arr = np.column_stack([np.asarray(data[k], dtype=np.float32) for k in IMU_KEYS])
-        return Sample(name, "imu", t, arr, float(pkt.get("sample_rate") or 50.0))
+        arr = _rows(data, IMU_KEYS)
+        return Sample(name, "imu", t, arr, float(pkt.get("sample_rate") or 50.0)) if len(arr) else None
     return None
+
+
+def _rows(data: dict, keys: list) -> np.ndarray:
+    """The samples of a packet as rows, without the rows the bridge filled with null for lost
+    samples: one NaN would stay in the state of every filter downstream and silence the arm."""
+    arr = np.column_stack([np.asarray(data[k], dtype=np.float32) for k in keys])
+    return arr[np.isfinite(arr).all(axis=1)]
 
 class SifiUdpSensor(Sensor):
     def __init__(self, name: str, port: int, host: str = "127.0.0.1"):
