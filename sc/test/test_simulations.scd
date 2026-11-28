@@ -4,7 +4,7 @@ var assert = { |cond, msg| if (cond) { ("PASS " ++ msg).postln } { ("FAIL " ++ m
 var fb = FeatureBus(Server.default);
 var rad = Radiator.load(Server.default, "stereo", root +/+ "config/speaker-hemisphere.json", 0.7);
 var scene = Scene(\sim, { });
-var chain, auto, eco, before, seedCalls = 0, exited = false, agent, genome;
+var chain, auto, eco, before, seedCalls = 0, exited = false, agent, genome, field, loose, locked;
 LayerDefs.define;
 scene.enter(rad, nil, 0.01);
 chain = PendulumChain(scene, 3, 110);
@@ -43,6 +43,22 @@ assert.(genome[\period].isNumber, "genome record period key reads back a number"
 assert.(genome[\decay].isNumber, "genome record decay key reads back a number");
 assert.(genome[\wave].isNumber, "genome record wave key reads back a number (not Object:shape's nil)");
 assert.(genome[\az].isNumber, "genome record az key reads back a number");
+// PulseField: beats in proportion to the subdivisions, and coupling pulls the phases together.
+field = PulseField(scene, [1.0, 0.94, 1.07], [1, 2, 3]);
+field.tempo = 1.0; field.coupling = 0.0;
+(20 * 10).do { field.step(0.05) };
+assert.(field.beats[0] == 10, "ten seconds at tempo 1 give ten beats");
+assert.((field.beats[2] - 32).abs <= 1, "three beats per cycle on the third oscillator");
+loose = field.order;
+field.coupling = 0.9;
+(20 * 30).do { field.step(0.05) };
+locked = field.order;
+assert.(locked > 0.9, "coupling locks the oscillators into one pulse");
+field.coupling = 0.0;
+(20 * 40).do { field.step(0.05) };
+assert.(field.order < locked, "without coupling they drift apart again");
+field.kick(0);
+assert.((field.phase[0].frac) < 0.001, "a kick restarts the cycle");
 scene.onExit { exited = true };
 scene.exit(0.1);
 assert.(exited, "onExit hooks run");

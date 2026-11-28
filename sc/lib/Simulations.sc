@@ -164,3 +164,73 @@ Ecosystem {
 		pop = [];
 	}
 }
+
+// A field of coupled phase oscillators that gives struck bodies a pulse. Each oscillator runs at
+// the shared tempo times its own detune; coupling pulls the phases together (the Kuramoto model),
+// so the oscillators drift against each other when the coupling is low and lock into one pulse when
+// it is high. An oscillator beats `subdiv` times per cycle, which sets simple polyrhythms (1:2:3).
+// A beat that falls inside a step is scheduled at its exact time, so the rhythm is not quantised to
+// the step. `kick` restarts one oscillator on the spot (a body onset takes the lead), and `bounce`
+// repeats a hit like a dropped ball, each rebound sooner and softer by the restitution.
+PulseField {
+	var <scene, <n, <phase, <detune, <subdiv, <beats, alive = true;
+	var <>tempo = 1.2, <>coupling = 0.0, <>onBeat;
+
+	*new { |scene, detune, subdiv|
+		^super.new.init(scene, detune, subdiv)
+	}
+
+	init { |scene_, detune_, subdiv_|
+		scene = scene_;
+		detune = detune_ ?? { [1.0, 0.94, 1.07] };
+		n = detune.size;
+		subdiv = (subdiv_ ?? { [1] }).wrapExtend(n);
+		phase = n.collect { |i| i / n };
+		beats = 0 ! n;
+		scene.onExit { alive = false };
+	}
+
+	// How well the oscillators agree: 0 is spread around the cycle, 1 is one pulse.
+	order {
+		var re = phase.collect { |p| cos(2pi * p) }.mean, im = phase.collect { |p| sin(2pi * p) }.mean;
+		^(re.squared + im.squared).sqrt
+	}
+
+	step { |dt = 0.05|
+		var next = n.collect { |i|
+			var pull = 0.0;
+			n.do { |j| pull = pull + sin(2pi * (phase[j] - phase[i])) };
+			phase[i] + (((tempo * detune[i]) + (coupling / n * pull)).max(0.05) * dt)
+		};
+		n.do { |i|
+			var a = phase[i] * subdiv[i], b = next[i] * subdiv[i];
+			var k = a.floor.asInteger + 1;
+			while { k <= b } {
+				var index = k % subdiv[i], body = i;
+				var delay = ((k - a) / (b - a) * dt).max(0);
+				beats[i] = beats[i] + 1;
+				SystemClock.sched(delay, { if (alive) { onBeat.value(body, index) }; nil });
+				k = k + 1;
+			};
+			phase[i] = next[i];
+		};
+		scene.report(\pulse, this.order, *phase.collect(_.frac));
+	}
+
+	// Restart oscillator i at the top of its cycle, without a beat: the caller has just struck.
+	kick { |i|
+		phase[i] = phase[i].ceil + 1e-6;
+	}
+
+	// Call func with a falling velocity at shrinking intervals, like a ball dropped on the body.
+	bounce { |func, vel = 1, first = 0.26, restitution = 0.7|
+		var t = 0, gap = first, v = vel * restitution;
+		while { (gap > 0.035) and: { v > 0.05 } } {
+			var vv = v;
+			t = t + gap;
+			SystemClock.sched(t, { if (alive) { func.value(vv) }; nil });
+			gap = gap * restitution;
+			v = v * restitution;
+		};
+	}
+}

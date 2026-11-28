@@ -10,7 +10,7 @@ var names = ["/body/qom/fast", "/body/qom/mid", "/body/qom/slow", "/body/still",
 	++ ["/arm/L/emg/total/fast", "/arm/R/emg/total/fast", "/arm/L/emg/total/mid", "/arm/R/emg/total/mid", "/arm/L/emg/centroid", "/arm/R/emg/centroid",
 		"/arm/L/imu/qom/fast", "/arm/R/imu/qom/fast", "/arm/L/imu/qom/mid", "/arm/R/imu/qom/mid", "/arm/L/imu/tilt/pitch", "/arm/R/imu/tilt/pitch", "/arm/L/imu/tilt/roll", "/arm/R/imu/tilt/roll"]
 	++ (0..7).collect { |i| "/ghost/arm/L/emg/env/" ++ i };
-var scenes = ["sandbox", "tension-spectrum", "struck-body", "pendulum", "automaton", "ecosystem", "ghost", "slow-tide"];
+var scenes = ["sandbox", "tension-spectrum", "struck-body", "struck-pulse", "pendulum", "automaton", "ecosystem", "ghost", "slow-tide"];
 LayerDefs.define;
 me.sendMsg('/features/names', *names);
 me.sendMsg('/features/values', 0.0, *(0.3 ! names.size));
