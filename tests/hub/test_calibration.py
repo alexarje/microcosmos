@@ -130,3 +130,15 @@ def test_sway_phase_is_a_max_source():
     c = r.result()
     assert abs(c.rest["/body/qom/mid"] - 0.02) < 1e-9
     assert abs(c.max["/body/qom/mid"] - 0.4) < 1e-9
+
+
+def test_progress_counts_down_and_names_the_next_phase():
+    from microcosmos_hub.calibration import CalibrationRoutine
+    r = CalibrationRoutine([("rest", 30.0), ("sway", 10.0)])
+    assert r.progress(0.0) is None
+    r.start(100.0)
+    name, left, nxt = r.progress(105.0)
+    assert (name, nxt) == ("rest", "sway") and abs(left - 25.0) < 1e-9
+    name, left, nxt = r.progress(138.0)
+    assert (name, nxt) == ("sway", None) and abs(left - 2.0) < 1e-9
+    assert r.progress(141.0) is None

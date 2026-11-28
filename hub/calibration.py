@@ -37,7 +37,10 @@ class Calibration:
     @classmethod
     def load(cls, path) -> "Calibration":
         raw = yaml.safe_load(Path(path).read_text()) or {}
-        return cls(rest=dict(raw.get("rest", {})), max=dict(raw.get("max", {})),
+        # A value that is not a finite number (a session with lost samples wrote some) is left out,
+        # so its feature falls back to the default scale and does not sit at zero.
+        finite = lambda d: {k: v for k, v in (d or {}).items() if isinstance(v, (int, float)) and np.isfinite(v)}
+        return cls(rest=finite(raw.get("rest")), max=finite(raw.get("max")),
                    trigger_threshold=float(raw.get("trigger_threshold", 0.6)))
 
 class CalibrationRoutine:
@@ -50,6 +53,17 @@ class CalibrationRoutine:
 
     def start(self, t: float) -> None:
         self.t0 = t
+
+    def progress(self, t: float) -> tuple[str, float, str | None] | None:
+        """The running phase, the seconds left of it and the phase that follows; None when not running."""
+        if self.t0 is None:
+            return None
+        e = t - self.t0
+        for i, (name, dur) in enumerate(self.phases):
+            if e < dur:
+                return name, dur - e, (self.phases[i + 1][0] if i + 1 < len(self.phases) else None)
+            e -= dur
+        return None
 
     def phase(self, t: float) -> str | None:
         if self.t0 is None:
@@ -78,7 +92,8 @@ class CalibrationRoutine:
                 continue
             for k, vals in self.samples[name].items():
                 mx[k] = max(mx.get(k, -np.inf), float(np.percentile(vals, 95)))
-        cal = Calibration(rest=rest, max={k: v for k, v in mx.items() if v > rest.get(k, 0.0)})
+        rest = {k: v for k, v in rest.items() if np.isfinite(v)}
+        cal = Calibration(rest=rest, max={k: v for k, v in mx.items() if np.isfinite(v) and v > rest.get(k, 0.0)})
         trig = self.samples.get("trigger", {})
         if all(a in trig for a in self.TRIGGER_ADDRS):
             # The trigger is the weaker arm, so calibrate against the weaker arm.

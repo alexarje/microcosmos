@@ -151,6 +151,11 @@ class App:
         if w:
             w.close()
 
+    def _calibration_status(self) -> dict:
+        prog = self.routine.progress(time.monotonic()) if self.routine else None
+        return {"phase": prog[0] if prog else None, "remaining": round(prog[1], 1) if prog else None,
+                "next": prog[2] if prog else None, "file": str(self.cal_file) if self.cal_file else None}
+
     def start_calibration(self):
         self.routine = CalibrationRoutine(PHASES)
         self.routine.start(time.monotonic())
@@ -198,8 +203,7 @@ class App:
                 # A copy: the OSC-in thread inserts into sc_state while the
                 # control server JSON-encodes this, and encoding iterates.
                 "sc": {"alive": time.monotonic() - self.sc_last < SC_TIMEOUT, "state": dict(self.sc_state)},
-                "calibration": {"phase": self.routine.phase(time.monotonic()) if self.routine else None,
-                                "file": str(self.cal_file) if self.cal_file else None},
+                "calibration": self._calibration_status(),
                 "recording": str(self.writer.dir) if self.writer else None}
 
     def _check_sc_alive(self, t: float) -> bool:

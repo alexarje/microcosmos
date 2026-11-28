@@ -24,6 +24,7 @@ ol{margin:0;padding-left:20px} li.cur{color:var(--acc);font-weight:600}
 <ol id="list"></ol></section>
 <section style="margin-top:16px"><h2>Trigger</h2><div class="bar"><i id="trig" style="width:0;background:var(--ok)"></i></div><div id="trigtxt" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Session</h2><button onclick="cmd({cmd:'calibrate'})">calibrate</button><button onclick="cmd({cmd:'record',on:true})">record</button><button onclick="cmd({cmd:'record',on:false})">stop</button><div id="recdir" style="color:var(--dim);font-size:12px"></div></section>
+<section id="calbox" style="margin-top:16px;display:none;border:2px solid var(--ok);padding:12px"><h2>Calibration</h2><div id="caldo" style="font-size:24px"></div><div id="calsec" style="font-size:64px;font-variant-numeric:tabular-nums"></div><div id="calnext" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Events</h2><div id="events"></div></section>
 </div>
 <section><h2>Features</h2><div id="meters"></div></section>
@@ -44,6 +45,10 @@ ws.onmessage = e => {
   document.getElementById('rec').className = 'chip '+(s.recording?'on':'');
   document.getElementById('recdir').textContent = s.recording||'';
   const c = s.calibration||{}; document.getElementById('cal').textContent = c.phase?`calibrating: ${c.phase}`:(c.file?`cal: ${c.file}`:'no calibration');
+  const CALDO = {rest:'Stand still, arms relaxed', sway:'Sway gently', clench_L:'Clench the LEFT arm hard and hold', clench_R:'Clench the RIGHT arm hard and hold', trigger:'Clench BOTH arms, three times, as on stage'};
+  document.getElementById('calbox').style.display = c.phase?'block':'none';
+  if (c.phase) { document.getElementById('caldo').textContent = CALDO[c.phase]||c.phase; document.getElementById('calsec').textContent = Math.ceil(c.remaining||0);
+    document.getElementById('calnext').textContent = c.next?`next: ${CALDO[c.next]||c.next}`:'last phase'; }
   const t = s.trigger||{}; document.getElementById('trig').style.width = (100*Math.min(1,(t.held||0)/(t.hold||2)))+'%';
   document.getElementById('trigtxt').textContent = `held ${(t.held||0).toFixed(1)} s of ${t.hold||2} s, threshold ${(t.threshold||0).toFixed(2)}`;
   const groups = {};
