@@ -11,6 +11,8 @@ EMG_KEYS = [f"emg{i}" for i in range(8)]
 IMU_KEYS = ["qw", "qx", "qy", "qz", "ax", "ay", "az"]
 
 def packet_to_sample(name: str, pkt: dict, t: float) -> Sample | None:
+    if not isinstance(pkt, dict):
+        return None
     ptype = pkt.get("packet_type")
     data = pkt.get("data") or {}
     if ptype == "emg_armband" and all(k in data for k in EMG_KEYS):
@@ -42,9 +44,11 @@ class SifiUdpSensor(Sensor):
         self.sock.close()
 
     def _run(self):
-        # sifibridge sends one JSON object per datagram (optionally
-        # newline-terminated), so datagrams never need to be reassembled
-        # across recvfrom() calls; a malformed line is discarded on its own.
+        # sifibridge sends one JSON object per datagram, so datagrams never need to be reassembled
+        # across recvfrom() calls. With its -p option the object is pretty-printed over many lines,
+        # so the whole datagram is parsed first; only if that fails is it read line by line, for a
+        # datagram holding several compact objects. Anything that is not an object is discarded.
+        seen = set()
         while self.running:
             try:
                 chunk, _ = self.sock.recvfrom(65536)
@@ -53,16 +57,26 @@ class SifiUdpSensor(Sensor):
             except OSError:
                 break
             text = chunk.decode("utf-8", errors="replace")
-            for line in text.split("\n"):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except ValueError:
-                    log.debug("sifi udp: discarding malformed packet: %r", line[:200])
-                    continue
+            try:
+                objs = [json.loads(text)]
+            except ValueError:
+                objs = []
+                for line in text.split("\n"):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        objs.append(json.loads(line))
+                    except ValueError:
+                        log.debug("sifi udp: discarding malformed packet: %r", line[:200])
+            for obj in objs:
                 s = packet_to_sample(self.name, obj, time.monotonic())
+                ptype = obj.get("packet_type") if isinstance(obj, dict) else type(obj).__name__
+                if ptype not in seen:      # say once per packet type what arrives and whether it is used
+                    seen.add(ptype)
+                    keys = sorted((obj.get("data") or {}).keys()) if isinstance(obj, dict) else []
+                    log.info("%s: packet type %r %s (data keys: %s)", self.name, ptype,
+                             "used" if s is not None else "ignored", ", ".join(keys) or "none")
                 if s is not None:
                     self._emit(s)
 

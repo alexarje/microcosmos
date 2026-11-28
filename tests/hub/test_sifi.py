@@ -111,3 +111,22 @@ def test_lsl_sensor_drops_a_silent_inlet_and_rediscovers():
         assert got and got[0].stream == "emg", "sensor did not resume after re-discovery"
     finally:
         s.stop()
+
+
+def test_pretty_printed_datagram_is_one_packet():
+    """sifibridge -p sends an object over many lines; a line holding a bare number must not kill the reader."""
+    import socket as _socket
+    from microcosmos_hub.sensors.sifi import SifiUdpSensor
+    got = []
+    sensor = SifiUdpSensor("arm_L", 0)
+    sensor.start(got.append)
+    pkt = {"packet_type": "emg_armband", "sample_rate": 2000, "data": {f"emg{i}": [0.1, 0.2] for i in range(8)}}
+    out = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+    out.sendto(json.dumps(pkt, indent=2).encode(), ("127.0.0.1", sensor.port))
+    out.sendto(b"0.5\n[1, 2]\n", ("127.0.0.1", sensor.port))
+    out.sendto(json.dumps(pkt).encode() + b"\n", ("127.0.0.1", sensor.port))
+    time.sleep(0.5)
+    alive = sensor._thread.is_alive()
+    sensor.stop()
+    assert alive
+    assert len(got) == 2 and got[0].data.shape == (2, 8)
