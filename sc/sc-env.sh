@@ -17,6 +17,13 @@ if [ -x "$_MC_ROOT/tools/sc/usr/bin/sclang" ] && { ! command -v sclang >/dev/nul
   export SC_PLUGIN_PATH="$_SC/plugins-scsynth"
   export SC_CLASSLIB_PATHS="$_SC/usr/share/SuperCollider/SCClassLibrary:$_SC/usr/share/SuperCollider/Extensions"
 fi
+# A system SuperCollider links against the libjack of jackd2. Where PipeWire is the audio server and no
+# JACK server runs, scsynth would then try to start jackd and fight PipeWire for the sound card. Put
+# PipeWire's JACK library first instead, which is what pw-jack does.
+_PW_JACK="/usr/lib/$(uname -m)-linux-gnu/pipewire-0.3/jack"
+if [ -z "${_SC:-}" ] && [ -d "$_PW_JACK" ] && pgrep -x pipewire >/dev/null 2>&1 && ! pgrep -x jackd >/dev/null 2>&1; then
+  case ":${LD_LIBRARY_PATH:-}:" in *":$_PW_JACK:"*) ;; *) export LD_LIBRARY_PATH="$_PW_JACK${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";; esac
+fi
 # Writes an sclang_conf.yaml at $1 that includes sc/lib plus any local class library paths.
 mc_write_sclang_conf() {
   local conf="$1"
