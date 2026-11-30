@@ -223,3 +223,6 @@ recordings/
 tools/
 
 sc/sclang_conf.yaml
+
+# Bluetooth addresses of the armbands, kept out of the public repository
+config/bands.local

@@ -8,6 +8,7 @@ from .config import Config
 from .calibration import Calibration, CalibrationRoutine
 from .pipeline import Pipeline
 from .bus import OscBus
+from .bands import Bands
 from .log import SessionWriter
 from .setlist import SetList, SceneRunner, ClenchTrigger
 from .ghost import GhostSource
@@ -89,6 +90,8 @@ class App:
         self._err_log_t: dict = {}
         # The control page's presence gate switch. App state, so it survives a scene change.
         self.presence_gate_on = True
+        # The armband bridges, started and stopped from the control page.
+        self.bands = Bands()
         self.cam_last_frame = -1e9
 
     def _log_rate_limited(self, key, msg, *args) -> None:
@@ -244,6 +247,10 @@ class App:
                 self.presence_gate_on = bool(c["on"]) if "on" in c else not self.presence_gate_on
                 log.info("presence gate switched %s", "on" if self.presence_gate_on else "off")
             elif k == "record": (self.start_recording if c.get("on") else self.stop_recording)()
+            elif k == "bands":
+                sides = ("left", "right") if c.get("side", "both") == "both" else (c.get("side"),)
+                for side in sides:
+                    (self.bands.start if c.get("on", True) else self.bands.stop)(side)
             elif k == "quit": self.stop()
 
     # ---- main loop ----------------------------------------------------------
@@ -257,6 +264,7 @@ class App:
                 "sc": {"alive": time.monotonic() - self.sc_last < SC_TIMEOUT, "state": dict(self.sc_state)},
                 "calibration": self._calibration_status(),
                 "presence": self.presence_gate(time.monotonic()),
+                "bands": self.bands.state(),
                 "recording": str(self.writer.dir) if self.writer else None}
 
     def _check_sc_alive(self, t: float) -> bool:
@@ -368,6 +376,7 @@ class App:
             self._osc_in.shutdown()
             self._osc_in.server_close()
         self.bus.close()
+        self.bands.stop_all()           # only bridges started from the control page
 
     def stop(self):
         self._running = False

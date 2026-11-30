@@ -22,6 +22,7 @@ ol{margin:0;padding-left:20px} li.cur{color:var(--acc);font-weight:600}
 <section><h2>Set list</h2><div id="scene" style="font-size:20px"></div><div class="bar"><i id="prog" style="width:0"></i></div><div id="time" style="color:var(--dim)"></div>
 <div><button onclick="cmd({cmd:'prev'})">prev</button><button class="primary" onclick="cmd({cmd:'next'})">next</button><button onclick="cmd({cmd:'pause'})">pause</button></div>
 <ol id="list"></ol></section>
+<section style="margin-top:16px"><h2>Armbands</h2><button id="band_left" onclick="band('left')">left</button><button id="band_right" onclick="band('right')">right</button><button onclick="cmd({cmd:'bands',side:'both',on:true})">connect both</button><button onclick="cmd({cmd:'bands',side:'both',on:false})">disconnect both</button><div id="bandtxt" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Presence</h2><button id="gatebtn" onclick="cmd({cmd:'presence_gate'})">Presence gate</button><button onclick="cmd({cmd:'cam_reference'})">Capture empty frame</button><div id="gatetxt" style="color:var(--dim)"></div><div id="gatewarn" style="color:#ff6b6b;font-weight:600"></div></section>
 <section style="margin-top:16px"><h2>Trigger</h2><div class="bar"><i id="trig" style="width:0;background:var(--ok)"></i></div><div id="trigtxt" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Session</h2><button onclick="cmd({cmd:'calibrate'})">calibrate</button><button onclick="cmd({cmd:'record',on:true})">record</button><button onclick="cmd({cmd:'record',on:false})">stop</button><br><button onclick="cmd({cmd:'arms_down'})">arms down</button><button onclick="cmd({cmd:'arms_up'})">arms up</button><div id="recdir" style="color:var(--dim);font-size:12px"></div></section>
@@ -33,6 +34,8 @@ ol{margin:0;padding-left:20px} li.cur{color:var(--acc);font-weight:600}
 <script>
 const ws = new WebSocket(`ws://${location.hostname}:${Number(location.port||8765)+1}/`);
 function cmd(o){ ws.send(JSON.stringify(o)); }
+let BANDS = {};
+function band(side){ cmd({cmd:'bands', side, on: !BANDS[side]}); }
 const evlog=[];
 ws.onmessage = e => {
   const s = JSON.parse(e.data);
@@ -50,6 +53,10 @@ ws.onmessage = e => {
   document.getElementById('calbox').style.display = c.phase?'block':'none';
   if (c.phase) { document.getElementById('caldo').textContent = CALDO[c.phase]||c.phase; document.getElementById('calsec').textContent = Math.ceil(c.remaining||0);
     document.getElementById('calnext').textContent = c.next?`next: ${CALDO[c.next]||c.next}`:'last phase'; }
+  BANDS = s.bands||{}; const al = s.alive||{};
+  for (const [side, name] of [['left','arm_L'],['right','arm_R']]) { const b = document.getElementById('band_'+side);
+    b.textContent = `${side}: ${BANDS[side]?'bridge on':'bridge off'}${al[name]?', data':''}`; b.className = al[name]?'primary':''; }
+  document.getElementById('bandtxt').textContent = (BANDS.left||BANDS.right) && !(al.arm_L&&al.arm_R) ? 'connecting: allow about 10 s; if a band stays without data, switch it off and on, then press it again' : '';
   const g = s.presence||{}, gb = document.getElementById('gatebtn');
   gb.textContent = `Presence gate: ${g.on?'ON':'OFF'} (g)`; gb.className = g.on?'primary':'';
   const pr = (s.frame||{})['/cam/presence'];
