@@ -23,7 +23,7 @@ Scene(\rising, { |scene|
 	};
 	// The hub raises /hub/scene/presence_gate only when the set list entry asks for it, the control page's
 	// switch is on and camera frames arrive; otherwise the scene plays at full level.
-	var layers = [drone], level, gated = { fb.value("/hub/scene/presence_gate") > 0.5 };
+	var beat = 0, layers = [drone], level, gated = { fb.value("/hub/scene/presence_gate") > 0.5 };
 
 	// Arms down: the drone of Slow Tide, calm and dark with the arms low, brighter as they rise; its level stays,
 	// so the other layers add to it and the whole grows gently from soft at the bottom.
@@ -31,7 +31,8 @@ Scene(\rising, { |scene|
 	drone.dir(spread: 1);
 	scene.add(drone);
 
-	// The heartbeat of Slow Tide, in the lower register only: strongest with the arms down, gone by half height.
+	// The heartbeat of Slow Tide, in the lower register only: it enters when the hands press, strongest with the arms
+	// down, gone by half height.
 	// Slightly slower than the heart when the headband is on; a resting 60 per minute without it.
 	pulse.dir(el: 0.5, spread: 0.8);
 	scene.add(pulse);
@@ -101,7 +102,11 @@ Scene(\rising, { |scene|
 		field.coupling = fb.value("/body/still").linlin(0, 1, 0.0, 0.9) * fb.value(h).linlin(0, 1, 1, 0.4);
 		field.step(0.05);
 		scene.report(\height, fb.value(h), level);
-		pulse.set(\gain, 0.08 * fb.value(h).linlin(0, 0.5, 1, 0) * (0.5 + (0.5 * fb.value("/body/still"))));
+		// The heartbeat enters when the hands press (muscle tension in either arm), in the lower register; it
+		// rises over about half a second and fades over about two when the hands relax.
+		beat = beat + (((fb.value("/arm/L/emg/total/mid").max(fb.value("/arm/R/emg/total/mid"))).linlin(0.06, 0.5, 0, 1)
+			- beat) * if (beat < 1) { 0.1 } { 0.025 });
+		pulse.set(\gain, 0.08 * beat * fb.value(h).linlin(0, 0.5, 1, 0));
 		pulse.set(\period, if (fb.value("/hub/alive/head") > 0.5) { 60 / fb.value("/head/ppg/hr").linlin(0, 1, 40, 140) * 1.1 } { 1.0 });
 	});
 })
