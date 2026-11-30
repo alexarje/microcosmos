@@ -8,6 +8,7 @@ Scene(\rising, { |scene|
 	var h = "/body/arms/height";
 	var fb = scene.fb;
 	var drone = Drone(\tide, 48, 0.16);
+	var pulse = Layer(\pulse, \mc_agent, [\freq, 96, \period, 1.0, \decay, 0.4, \shape, 0.2, \gain, 0]);
 	var plate = ModalBody(\plate, 82, 0.35);
 	var bell = ModalBody(\bell, 247, 0.3);
 	var bowl = ModalBody(\bowl, 660, 0.25);
@@ -30,6 +31,12 @@ Scene(\rising, { |scene|
 	drone.dir(spread: 1);
 	scene.add(drone);
 
+	// The heartbeat of Slow Tide, in the lower register only: strongest with the arms down, gone by half height.
+	// Slightly slower than the heart when the headband is on; a resting 60 per minute without it.
+	pulse.dir(el: 0.5, spread: 0.8);
+	scene.add(pulse);
+	layers = layers.add(pulse);
+
 	// Rising: the two partial banks of Tension Spectrum, entering late and growing with height; the EMG envelopes
 	// set the partials, and tension opens the radiation, as in that scene.
 	#[\L, \R].do { |side, i|
@@ -44,6 +51,8 @@ Scene(\rising, { |scene|
 	};
 
 	// Arms up: the bodies of Struck Pulse.
+	// Each strike rings out as its own voice, so the pulses and the bounces overlap instead of cutting each other off.
+	bodies.do { |b| b.maxVoices = 8 };
 	plate.map(\damp, "/arm/L/emg/total/slow", 0.15, 0.7);
 	bowl.map(\damp, "/arm/R/emg/total/slow", 0.15, 0.7);
 	bell.map(\damp, "/arms/asym", 0.2, 0.8);
@@ -92,5 +101,7 @@ Scene(\rising, { |scene|
 		field.coupling = fb.value("/body/still").linlin(0, 1, 0.0, 0.9) * fb.value(h).linlin(0, 1, 1, 0.4);
 		field.step(0.05);
 		scene.report(\height, fb.value(h), level);
+		pulse.set(\gain, 0.08 * fb.value(h).linlin(0, 0.5, 1, 0) * (0.5 + (0.5 * fb.value("/body/still"))));
+		pulse.set(\period, if (fb.value("/hub/alive/head") > 0.5) { 60 / fb.value("/head/ppg/hr").linlin(0, 1, 40, 140) * 1.1 } { 1.0 });
 	});
 })

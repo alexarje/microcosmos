@@ -17,6 +17,20 @@ LayerDefs {
 			Out.ar(out, sig * gain * 0.3);
 		}).add;
 
+		// One strike of a modal body as its own voice: it rings out with the position, damping and brightness it was
+		// struck with, so overlapping strikes do not cut each other off. It frees itself when silent, or fades over
+		// 0.15 s when the body has too many voices.
+		SynthDef(\mc_modal_voice, { |out, vel = 1, freq = 220, damp = 0.5, pos = 0.5, bright = 0.5, gain = 0.3, gate = 1|
+			var ratios = #[1, 2.0, 2.4, 3.0, 4.5, 5.33, 6.7, 8.1];
+			var exc = LPF.ar(WhiteNoise.ar, bright.linexp(0, 1, 800, 8000)) * EnvGen.ar(Env.perc(0.001, 0.02)) * vel;
+			var amps = ratios.collect { |r, i| ((pos * pi * (i + 1)).sin).abs.max(0.05) / (i + 1) };
+			var rings = ratios.collect { |r| damp.linexp(0, 1, 6, 0.15) / r.sqrt };
+			var sig = Klank.ar(`[ratios * freq, amps, rings], exc);
+			var env = EnvGen.kr(Env.asr(0, 1, 0.15), gate, doneAction: 2);
+			DetectSilence.ar(sig + Impulse.ar(0), 1e-4, 0.3, doneAction: 2);
+			Out.ar(out, sig * gain * 0.3 * env);
+		}).add;
+
 		SynthDef(\mc_string, { |out, t_pluck = 0, freq = 220, decay = 4, coef = 0.3, gain = 0.3|
 			var vel = Latch.kr(t_pluck, t_pluck).max(0.05);
 			var sig = Pluck.ar(PinkNoise.ar(vel), T2A.ar(t_pluck), 0.2, 1 / freq.max(20), decay, coef);
@@ -65,11 +79,24 @@ PartialBank : Layer {
 }
 
 ModalBody : Layer {
+	// maxVoices 0 (the default) strikes the one resonator, as before: a new strike re-excites it and its new position
+	// and damping apply to the ringing at once. maxVoices > 0 gives each strike its own voice that rings out, up to that
+	// many at a time per body; the oldest fades when one more is needed (Rising, 30 November 2026).
+	var <>maxVoices = 0, voices;
 	*new { |name, freq = 220, gain = 0.3|
 		^super.new(name, \mc_modal, [\freq, freq, \gain, gain])
 	}
 	strike { |pos = 0.5, vel = 1|
-		this.set(\pos, pos, \t_strike, vel.clip(0.05, 1));
+		var v, ctl;
+		if (maxVoices <= 0 or: { outBus.isNil }) { ^this.set(\pos, pos, \t_strike, vel.clip(0.05, 1)) };
+		voices = (voices ? []).select(_.isPlaying);
+		while { voices.size >= maxVoices } { voices.removeAt(0).set(\gate, 0) };
+		ctl = [\out, outBus, \vel, vel.clip(0.05, 1), \pos, pos] ++ args;
+		v = Synth(\mc_modal_voice, ctl, group, \addToTail);
+		NodeWatcher.register(v, true);
+		// The voice reads damping and brightness from the same mapped buses as the resonator.
+		#[\damp, \bright].do { |p| this.paramBus(p) !? { |b| v.map(p, b) } };
+		voices = voices.add(v);
 	}
 }
 

@@ -2,6 +2,7 @@
 Layer {
 	var <name, <defName, <args, <mappings, <arrayMappings, <scene, <synth, <radSynth, <outBus, <dirBuses, <mappers, <paramBuses, <group;
 	var dirAz = 0, dirEl = 0, dirSpread = 0.5, dirAmp = 1;
+	var busByParam;
 
 	*new { |name, defName, args|
 		^super.newCopyArgs(name, defName, args ? []).init
@@ -58,6 +59,7 @@ Layer {
 			var pb = Bus.control(server, 1);
 			mappers = mappers.add(this.prMapper(fb.bus(m.feature), pb, m, \addToHead));
 			paramBuses = paramBuses.add(pb);
+			busByParam = (busByParam ? ()).put(m.param, pb);
 			target = if (#[az, el, spread, amp].includes(m.param)) { radSynth } { synth };
 			target.map(m.param, pb);
 		};
@@ -67,6 +69,9 @@ Layer {
 		^Synth(\mc_map, [\in, inBus, \out, outIndex, \lo, m.lo, \hi, m.hi, \curve, m.curve,
 			\invert, m.inverted.binaryValue, \lag, m.lag], group, addAction)
 	}
+
+	// The control bus a mapped parameter reads from, or nil when the parameter is not mapped.
+	paramBus { |param| ^busByParam !? { busByParam[param.asSymbol] } }
 
 	set { |...pairs|
 		if (synth.notNil) { synth.set(*pairs) };
