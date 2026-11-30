@@ -12,6 +12,7 @@ from .log import SessionWriter
 from .setlist import SetList, SceneRunner, ClenchTrigger
 from .ghost import GhostSource
 from .types import Event
+from .features.fusion import ArmHeight
 from .control.server import ControlServer
 from .sensors.replay import ReplaySensor
 
@@ -23,6 +24,8 @@ log = logging.getLogger(__name__)
 PHASES = [("rest", 30.0), ("sway", 10.0), ("clench_L", 5.0), ("clench_R", 5.0), ("trigger", 10.0)]
 # SuperCollider is considered dead this long after its last heartbeat.
 SC_TIMEOUT = 3.0
+# With no camera frame for this long, the presence gate opens: a failed camera must not silence the piece.
+CAM_STALL_S = 3.0
 
 def build_sensors(cfg: Config) -> list:
     out = []
@@ -84,6 +87,9 @@ class App:
         self._recent_events: list = []
         self._osc_in = None
         self._err_log_t: dict = {}
+        # The control page's presence gate switch. App state, so it survives a scene change.
+        self.presence_gate_on = True
+        self.cam_last_frame = -1e9
 
     def _log_rate_limited(self, key, msg, *args) -> None:
         """Log at most once every 10 s per key, so a persistently failing
@@ -96,6 +102,8 @@ class App:
 
     # ---- wiring -------------------------------------------------------------
     def _on_sample(self, s):
+        if s.stream == "frame":
+            self.cam_last_frame = time.monotonic()
         try:
             self.pipeline.push(s)
         except Exception:
@@ -167,7 +175,11 @@ class App:
 
     def _finish_calibration(self):
         """Save the finished routine's result and put it in force."""
+        old = self.cal
         self.cal = self.routine.result()
+        for k in CalibrationRoutine.SKIP:   # endpoints the routine does not learn
+            if k in old.rest: self.cal.rest[k] = old.rest[k]
+            if k in old.max: self.cal.max[k] = old.max[k]
         cal_dir = self.root / self.cfg.calibration_dir
         self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
         self.cal.save(self.cal_file)
@@ -176,6 +188,40 @@ class App:
         self.trigger.threshold = self.cal.trigger_threshold
         self.routine = None
         log.info("calibration saved to %s", self.cal_file)
+
+    def set_arm_endpoint(self, which: str) -> None:
+        """Take the present mean forearm elevation as the arms-down or arms-up end of
+        /body/arms/height, and save it with the rest of the calibration in a new file."""
+        raw = self.pipeline.arm_height.raw
+        if raw is None:
+            log.warning("arms %s: no armband elevation yet", which)
+            return
+        (self.cal.rest if which == "down" else self.cal.max)[ArmHeight.ADDRESS] = raw
+        self.pipeline.cal.rest, self.pipeline.cal.max = self.cal.rest, self.cal.max
+        cal_dir = self.root / self.cfg.calibration_dir
+        self.cal_file = cal_dir / (datetime.now().strftime("%Y%m%d-%H%M%S") + ".yaml")
+        self.cal.save(self.cal_file)
+        log.info("arms %s set to elevation %.3f, saved to %s", which, raw, self.cal_file)
+
+    def presence_gate(self, t: float) -> dict:
+        """Whether the current scene's level follows /cam/presence: only when its set list entry
+        asks for it, the control page's switch is on and camera frames are arriving."""
+        spec = self.runner.current
+        wanted = bool(spec and spec.presence_gate)
+        cam_ok = t - self.cam_last_frame < CAM_STALL_S
+        warning = None
+        if wanted and self.presence_gate_on and not cam_ok:
+            warning = "no camera frames: presence gate open"
+        return {"scene": wanted, "on": self.presence_gate_on, "camera": cam_ok,
+                "active": wanted and self.presence_gate_on and cam_ok, "warning": warning}
+
+    def reset_cam_reference(self) -> None:
+        """Take a new reference frame of the empty view for /cam/presence."""
+        with self.pipeline.lock:
+            for (sensor, stream), ex in self.pipeline.extractors.items():
+                if stream == "frame" and ex is not None:
+                    ex.presence.reset()
+        log.info("camera: new reference of the empty view")
 
     def command(self, c: dict):
         with self._lock:
@@ -191,6 +237,12 @@ class App:
             elif k == "pause": self.runner.toggle_pause()
             elif k == "goto": self.runner.goto(int(c.get("index", 0)))
             elif k == "calibrate": self.start_calibration()
+            elif k == "arms_down": self.set_arm_endpoint("down")
+            elif k == "arms_up": self.set_arm_endpoint("up")
+            elif k == "cam_reference": self.reset_cam_reference()
+            elif k == "presence_gate":
+                self.presence_gate_on = bool(c["on"]) if "on" in c else not self.presence_gate_on
+                log.info("presence gate switched %s", "on" if self.presence_gate_on else "off")
             elif k == "record": (self.start_recording if c.get("on") else self.stop_recording)()
             elif k == "quit": self.stop()
 
@@ -204,6 +256,7 @@ class App:
                 # control server JSON-encodes this, and encoding iterates.
                 "sc": {"alive": time.monotonic() - self.sc_last < SC_TIMEOUT, "state": dict(self.sc_state)},
                 "calibration": self._calibration_status(),
+                "presence": self.presence_gate(time.monotonic()),
                 "recording": str(self.writer.dir) if self.writer else None}
 
     def _check_sc_alive(self, t: float) -> bool:
@@ -258,6 +311,10 @@ class App:
                     alive = {s.name: s.alive for s in self.sensors}
                     extra = {f"/hub/alive/{n}": 1.0 if a else 0.0 for n, a in alive.items()}
                     extra["/hub/scene/progress"] = self.runner.progress
+                    gate = self.presence_gate(t)
+                    if gate["warning"] and t - self._err_log_t.get("cam_stall", -1e9) > 10.0:
+                        log.warning(gate["warning"]); self._err_log_t["cam_stall"] = t
+                    extra["/hub/scene/presence_gate"] = 1.0 if gate["active"] else 0.0
                     if self.ghost:
                         extra.update(self.ghost.update(self.runner.elapsed, frame))
                     names, values, events, changed = self.pipeline.tick(t, alive, extra)

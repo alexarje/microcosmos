@@ -66,3 +66,16 @@ def test_clench_trigger_needs_both_arms():
         assert not tr.update(t, both, 20.0)
     assert tr.held_s >= 1.0
     assert tr.update(9.0, lo, 20.0)
+
+def test_presence_gate_option_defaults_off(tmp_path):
+    p = tmp_path / "s.yaml"
+    p.write_text("scenes:\n  - {name: rising, duration: 10}\n  - {name: rising, duration: 10, presence_gate: true}\n")
+    sl = SetList.load(p)
+    assert [s.presence_gate for s in sl.scenes] == [False, True]
+
+def test_lifetimes_arms_setlist():
+    from pathlib import Path
+    sl = SetList.load(Path(__file__).resolve().parents[2] / "setlists" / "lifetimes-arms.yaml")
+    assert [s.name for s in sl.scenes] == ["rising"]
+    assert sl.scenes[0].requires == ("arm_L", "arm_R") and sl.scenes[0].presence_gate
+    assert 420 <= sum(s.duration for s in sl.scenes) <= 600

@@ -6,8 +6,15 @@ from .dsp import SosFilter, highpass_sos, lowpass_sos, bandpass_sos, OnePole, La
 
 class ImuFeatures:
     def __init__(self, prefix: str, fs: float, feature_rate: float = 50,
-                 calibration: Calibration | None = None, layout: str = "sifi"):
+                 calibration: Calibration | None = None, layout: str = "sifi",
+                 down_sign: float | None = None):
         self.p, self.fs, self.layout = prefix, fs, layout
+        # Forearm elevation, for an armband only: the band's y axis lies along the forearm, and
+        # down_sign is the sign of y that points to the ground with the arm hanging (-1 on the
+        # left band, +1 on the right, as worn in the sessions of 28 and 29 November 2026).
+        self.down_sign = down_sign
+        self.acc_lp = OnePole(fs, 0.2)
+        self.elevation = 0.0
         self.cal = calibration or Calibration.empty()
         self.hp1 = SosFilter(highpass_sos(fs, 0.2), 3)
         self.bp = SosFilter(bandpass_sos(fs, 0.2, 5.0), 3)
@@ -37,6 +44,11 @@ class ImuFeatures:
             self.pitch = float(np.arcsin(np.clip(2 * (qw * qy - qz * qx), -1, 1)))
             self.roll = float(np.arctan2(2 * (qw * qx + qy * qz), 1 - 2 * (qx * qx + qy * qy)))
             self.yaw = float(np.arctan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz)))
+            if self.down_sign is not None:
+                g = self.acc_lp.process(acc)[-1]
+                n = float(np.linalg.norm(g))
+                if n > 1e-6:
+                    self.elevation = float(np.arccos(np.clip(self.down_sign * g[1] / n, -1, 1)) / np.pi)
         else:
             acc, gyr = x[:, 0:3], x[:, 3:6]
             g = self.grav.process(acc)[-1]
@@ -71,6 +83,9 @@ class ImuFeatures:
             f"{self.p}/tilt/roll": clamp01(self.roll / np.pi * 0.5 + 0.5),
             f"{self.p}/yaw": clamp01(self.yaw / np.pi * 0.5 + 0.5),
         }
+        if self.down_sign is not None:
+            # 0 hanging down, 0.5 horizontal (forward or sideways), 1 straight up.
+            f[f"{self.p}/elevation"] = clamp01(self.elevation)
         jerk_n = self.cal.normalize(f"{self.p}/jerk", self.jerk_max)
         if jerk_n > 0.5 and t - self.spike_t > 1.0:
             self.spike_t = t

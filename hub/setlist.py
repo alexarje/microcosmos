@@ -16,6 +16,8 @@ class SceneSpec:
     trigger_allowed: bool = True
     visual: str = "dark"
     ghost: str | None = None
+    # Let /cam/presence fade the scene in and out; the scene decides what that means.
+    presence_gate: bool = False
 
 @dataclass
 class SetList:
@@ -27,7 +29,8 @@ class SetList:
         raw = yaml.safe_load(Path(path).read_text()) or {}
         scenes = [SceneSpec(name=s["name"], duration=float(s["duration"]), crossfade=float(s.get("crossfade", 4.0)),
                             requires=tuple(s.get("requires", [])), trigger_allowed=bool(s.get("trigger_allowed", True)),
-                            visual=s.get("visual", "dark"), ghost=s.get("ghost")) for s in raw.get("scenes", [])]
+                            visual=s.get("visual", "dark"), ghost=s.get("ghost"),
+                            presence_gate=bool(s.get("presence_gate", False))) for s in raw.get("scenes", [])]
         return cls(name=raw.get("name", Path(path).stem), scenes=scenes)
 
 class SceneRunner:

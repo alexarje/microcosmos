@@ -25,12 +25,17 @@ class ReplaySensor(Sensor):
     def _run(self):
         while self.running:
             wall0 = time.monotonic()
+            # Recorded times are the hub's monotonic clock, not seconds from the start of the
+            # session: play them relative to the first sample, or a real session never starts.
+            t_first = None
             for s in self.reader.iter_samples():
                 if not self.running:
                     return
                 if self.streams and (s.sensor, s.stream) not in self.streams:
                     continue
-                due = wall0 + s.t / self.speed
+                if t_first is None:
+                    t_first = s.t
+                due = wall0 + (s.t - t_first) / self.speed
                 # Sleep in short increments so a long delay (e.g. at low
                 # speed) doesn't block past stop() being called.
                 while self.running:

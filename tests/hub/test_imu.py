@@ -53,3 +53,21 @@ def test_accgyro_layout_tilt():
     f = imu.frame(0.2)
     assert abs(f["/head/imu/tilt/pitch"] - 0.5) < 0.05
     assert abs(f["/head/imu/tilt/roll"] - 0.5) < 0.05
+
+def _band(acc_dir, n=200):
+    """IMU rows in the SiFi layout with gravity along acc_dir (9.81 m/s2)."""
+    x = np.zeros((n, 7), np.float32)
+    x[:, 0] = 1.0
+    d = np.asarray(acc_dir, float); d = d / np.linalg.norm(d)
+    x[:, 4:7] = 9.81 * d
+    return x
+
+def test_forearm_elevation_down_horizontal_up():
+    from microcosmos_hub.features.imu import ImuFeatures
+    for sign in (-1.0, 1.0):
+        f = ImuFeatures("/arm/L/imu", fs=100, down_sign=sign)
+        cases = [((0, sign, 0), 0.0), ((1, 0, 0), 0.5), ((0, 0, 1), 0.5), ((0, -sign, 0), 1.0)]
+        for i, (d, want) in enumerate(cases):
+            f.push(_band(d), float(i))
+            assert abs(f.frame(float(i))["/arm/L/imu/elevation"] - want) < 0.02, (sign, d)
+    assert "/head/imu/elevation" not in ImuFeatures("/head/imu", fs=100).frame(0.0)

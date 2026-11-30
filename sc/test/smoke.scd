@@ -8,7 +8,7 @@ var cfg = File.readAllString(root +/+ "config/sc.json").parseJSON;
 var hub = NetAddr("127.0.0.1", cfg["hubPort"].asString.asInteger);
 var failed = false;
 var assert = { |cond, msg| if (cond) { ("PASS " ++ msg).postln } { ("FAIL " ++ msg).postln; failed = true } };
-var scenes = ["sandbox", "tension-spectrum", "struck-body", "pendulum", "automaton", "ecosystem", "ghost", "slow-tide"];
+var scenes = ["sandbox", "tension-spectrum", "struck-body", "pendulum", "automaton", "ecosystem", "ghost", "slow-tide", "rising"];
 
 Boot.start(cfg, root, hub, { |s, radiator, loader, fellBack|
 	var me = NetAddr("127.0.0.1", NetAddr.langPort);

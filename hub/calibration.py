@@ -45,6 +45,9 @@ class Calibration:
 
 class CalibrationRoutine:
     TRIGGER_ADDRS = ("/arm/L/emg/total/fast", "/arm/R/emg/total/fast")
+    # Not learned here: the routine has no phase with the arms raised. Their endpoints are set
+    # with the control page's arms down and arms up buttons and carried over by the app.
+    SKIP = ("/body/arms/height",)
 
     def __init__(self, phases: list[tuple[str, float]]):
         self.phases = phases
@@ -86,11 +89,15 @@ class CalibrationRoutine:
     def result(self) -> Calibration:
         rest, mx = {}, {}
         for k, vals in self.samples.get("rest", {}).items():
+            if k in self.SKIP:
+                continue
             rest[k] = float(np.percentile(vals, 90))
         for name, _ in self.phases:
             if name == "rest":
                 continue
             for k, vals in self.samples[name].items():
+                if k in self.SKIP:
+                    continue
                 mx[k] = max(mx.get(k, -np.inf), float(np.percentile(vals, 95)))
         rest = {k: v for k, v in rest.items() if np.isfinite(v)}
         cal = Calibration(rest=rest, max={k: v for k, v in mx.items() if np.isfinite(v) and v > rest.get(k, 0.0)})

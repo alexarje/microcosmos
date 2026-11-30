@@ -31,3 +31,19 @@ def test_replay_stop_is_responsive_during_long_gap(tmp_path):
     elapsed = time.monotonic() - t0
     assert elapsed < 0.5
     assert s.running is False
+
+def test_replay_plays_a_session_recorded_on_the_monotonic_clock(tmp_path):
+    import numpy as np, json
+    d = make_session(tmp_path / "syn3", duration=2.0)
+    for j in (d / "streams").glob("*.json"):           # a live session's times start far from zero
+        c = json.loads(j.read_text())["channels"] + 1
+        f = j.with_suffix(".f32"); x = np.fromfile(f, np.float32).reshape(-1, c)
+        x[:, 0] += 300000.0; x.tofile(f)
+    got = []
+    s = ReplaySensor(d, speed=4.0, streams=[("arm_L", "imu")])
+    s.start(got.append)
+    t0 = time.monotonic()
+    while s.running and time.monotonic() - t0 < 3:
+        time.sleep(0.05)
+    s.stop()
+    assert len(got) > 20

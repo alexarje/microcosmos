@@ -2,7 +2,7 @@ from __future__ import annotations
 from collections import deque
 import numpy as np
 from ..types import Event
-from .dsp import Ladder, Hysteresis, clamp01
+from .dsp import Ladder, Hysteresis, OnePole, clamp01
 
 STATES = ["still", "swaying", "adjusting", "tense"]
 
@@ -61,3 +61,40 @@ class ArmPair:
                 coh = float((np.corrcoef(self.L, self.R)[0, 1] + 1) / 2)
         tl = frame.get("/arm/L/emg/total/mid", 0.0); tr = frame.get("/arm/R/emg/total/mid", 0.0)
         return {"/arms/asym": clamp01((tl - tr + 1) / 2), "/arms/coherence": clamp01(coh)}
+
+class ArmHeight:
+    """/body/arms/height: the mean forearm elevation of the two armbands, 0 with the arms
+    hanging down and 1 with them raised, smoothed over about half a second.
+
+    The endpoints are elevations in the units of /arm/<side>/imu/elevation (0 down, 0.5
+    horizontal, 1 straight up). The defaults come from the sessions of 28 and 29 November
+    2026, where hanging arms sat near 0.05 to 0.1 and arms raised forward or sideways near 0.45.
+    A calibration file overrides them with rest["/body/arms/height"] (arms down) and
+    max["/body/arms/height"] (arms up); the control page's arms down and arms up buttons set them.
+    """
+    ADDRESS = "/body/arms/height"
+    SIDES = (("arm_L", "/arm/L/imu/elevation"), ("arm_R", "/arm/R/imu/elevation"))
+    DOWN, UP = 0.1, 0.45
+
+    def __init__(self, feature_rate: float = 50, calibration=None, tau: float = 0.5):
+        self.cal = calibration
+        self.smooth = OnePole(feature_rate, tau)
+        self.raw = None
+        self.value = 0.0
+
+    def endpoints(self) -> tuple[float, float]:
+        rest = getattr(self.cal, "rest", {}) or {}
+        mx = getattr(self.cal, "max", {}) or {}
+        return float(rest.get(self.ADDRESS, self.DOWN)), float(mx.get(self.ADDRESS, self.UP))
+
+    def update(self, t: float, frame: dict, alive: dict | None = None) -> dict:
+        alive = alive or {}
+        vals = [frame[k] for s, k in self.SIDES if k in frame and alive.get(s, True)]
+        if not vals:
+            # No band: hold the last height rather than dropping to arms down.
+            return {self.ADDRESS: self.value} if self.raw is not None else {}
+        self.raw = float(np.mean(vals))
+        down, up = self.endpoints()
+        h = clamp01((self.raw - down) / (up - down)) if abs(up - down) > 1e-6 else 0.0
+        self.value = clamp01(float(self.smooth.process(np.array([h]))[0]))
+        return {self.ADDRESS: self.value}

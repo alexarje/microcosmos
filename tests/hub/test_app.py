@@ -143,3 +143,75 @@ def test_sc_restart_reloads_the_current_scene(tmp_path):
         assert sent == [("load", ("sandbox",))]
     finally:
         app.bus.close()
+
+
+def test_arm_endpoints_are_set_saved_and_kept_by_a_calibration(tmp_path):
+    from microcosmos_hub.calibration import Calibration
+    app = _app(tmp_path)
+    try:
+        app.set_arm_endpoint("down")                 # no band yet: nothing set, nothing saved
+        assert "/body/arms/height" not in app.cal.rest and app.cal_file is None
+        app.pipeline.arm_height.raw = 0.12
+        app.set_arm_endpoint("down")
+        app.pipeline.arm_height.raw = 0.48
+        app.set_arm_endpoint("up")
+        assert app.pipeline.arm_height.endpoints() == (0.12, 0.48)
+        saved = Calibration.load(app.cal_file)
+        assert saved.rest["/body/arms/height"] == 0.12 and saved.max["/body/arms/height"] == 0.48
+        app.start_calibration()
+        for i in range(200):
+            app.routine.observe(0.01 * i, {"/body/arms/height": 0.3, "/arm/L/emg/total/fast": 0.3})
+        app._finish_calibration()
+        assert app.pipeline.arm_height.endpoints() == (0.12, 0.48)
+    finally:
+        app.bus.close()
+
+
+def _gate_app(tmp_path):
+    app = _app(tmp_path)
+    (tmp_path / "sl.yaml").write_text("name: t\nscenes:\n  - {name: rising, duration: 60, presence_gate: true}\n"
+                                     "  - {name: rising, duration: 60, presence_gate: true}\n  - {name: sandbox, duration: 60}\n")
+    from microcosmos_hub.setlist import SetList
+    app.runner.setlist = SetList.load(tmp_path / "sl.yaml")
+    app.runner.start()
+    return app
+
+def test_presence_gate_follows_the_camera_only_when_switched_on(tmp_path):
+    app = _gate_app(tmp_path)
+    try:
+        t = time.monotonic()
+        app.cam_last_frame = t
+        assert app.presence_gate(t)["active"]
+        app.command({"cmd": "presence_gate"}); app._apply_commands()       # the page's toggle (key g)
+        g = app.presence_gate(t)
+        assert not g["on"] and not g["active"] and g["warning"] is None    # off: sound through, whatever presence says
+        app.command({"cmd": "presence_gate", "on": True}); app._apply_commands()
+        assert app.presence_gate(t)["active"]
+        app.runner.goto(2)                                                # a scene without the option
+        assert not app.presence_gate(t)["active"]
+    finally:
+        app.bus.close()
+
+def test_presence_gate_opens_when_the_camera_stalls(tmp_path):
+    from microcosmos_hub.app import CAM_STALL_S
+    app = _gate_app(tmp_path)
+    try:
+        t = time.monotonic()
+        app.cam_last_frame = t - CAM_STALL_S - 0.5
+        g = app.presence_gate(t)
+        assert not g["active"] and "camera" in g["warning"]
+        assert app.state({}, [])["presence"]["warning"]                   # shown on the control page
+        app.cam_last_frame = t
+        assert app.presence_gate(t)["active"] and app.presence_gate(t)["warning"] is None
+    finally:
+        app.bus.close()
+
+def test_presence_gate_switch_survives_a_scene_change(tmp_path):
+    app = _gate_app(tmp_path)
+    try:
+        t = time.monotonic(); app.cam_last_frame = t
+        app.command({"cmd": "presence_gate", "on": False}); app._apply_commands()
+        app.runner.next()
+        assert app.runner.index == 1 and not app.presence_gate(t)["on"] and not app.presence_gate(t)["active"]
+    finally:
+        app.bus.close()
