@@ -76,6 +76,9 @@ def test_presence_gate_option_defaults_off(tmp_path):
 def test_lifetimes_arms_setlist():
     from pathlib import Path
     sl = SetList.load(Path(__file__).resolve().parents[2] / "setlists" / "lifetimes-arms.yaml")
-    assert [s.name for s in sl.scenes] == ["rising"]
+    names = [s.name for s in sl.scenes]
+    assert names[0] == "rising"
+    # the other scenes stay available after Rising
+    assert {"slow-tide", "tension-spectrum", "struck-pulse"} <= set(names)
     assert sl.scenes[0].requires == ("arm_L", "arm_R") and sl.scenes[0].presence_gate
-    assert 420 <= sum(s.duration for s in sl.scenes) <= 600
+    assert 420 <= sl.scenes[0].duration <= 600   # the performance itself
