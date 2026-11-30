@@ -1,4 +1,4 @@
-# Lifetimes launch, Litteraturhuset, 30 November 2026. About 8 minutes, two armbands, no fNIRS.
+# Lifetimes launch, Litteraturhuset, 30 November 2026. About 10 minutes, two armbands, no fNIRS.
 # One scene, Rising, played by arm height: arms down a soft drone, rising the tension spectrum, arms up the struck pulses.
 # The headband may stay in config/config.yaml; nothing here requires it.
 # The camera faces the performer, not the audience: presence_gate fades the sound in (3 s) when he walks into the
@@ -7,4 +7,4 @@
 # fails; the gate also opens by itself when no camera frames arrive for 3 s.
 name: lifetimes-arms
 scenes:
-  - {name: rising, duration: 480, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: false, visual: dark, presence_gate: true}
+  - {name: rising, duration: 600, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: false, visual: dark, presence_gate: true}
