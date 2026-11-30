@@ -81,6 +81,7 @@ class ArmHeight:
         self.smooth = OnePole(feature_rate, tau)
         self.raw = None
         self.value = 0.0
+        self.flip = False                  # the control page's flip button: arms up gives 0
 
     def endpoints(self) -> tuple[float, float]:
         rest = getattr(self.cal, "rest", {}) or {}
@@ -95,6 +96,10 @@ class ArmHeight:
             return {self.ADDRESS: self.value} if self.raw is not None else {}
         self.raw = float(np.mean(vals))
         down, up = self.endpoints()
-        h = clamp01((self.raw - down) / (up - down)) if abs(up - down) > 1e-6 else 0.0
+        if abs(up - down) < 0.05:          # endpoints set without moving the arms: use the defaults
+            down, up = self.DOWN, self.UP
+        h = clamp01((self.raw - down) / (up - down))
+        if self.flip:
+            h = 1.0 - h
         self.value = clamp01(float(self.smooth.process(np.array([h]))[0]))
         return {self.ADDRESS: self.value}

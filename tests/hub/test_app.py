@@ -215,3 +215,18 @@ def test_presence_gate_switch_survives_a_scene_change(tmp_path):
         assert app.runner.index == 1 and not app.presence_gate(t)["on"] and not app.presence_gate(t)["active"]
     finally:
         app.bus.close()
+
+
+def test_volume_command_clamps_and_is_reported(tmp_path):
+    from microcosmos_hub.app import App
+    app = App.__new__(App)
+    import threading
+    app._lock = threading.Lock(); app._pending = []
+    sent = []
+    class Bus:
+        def send_scene(self, cmd, *args): sent.append((cmd, args))
+    app.bus = Bus(); app.volume = 0.7; app._volume_sent = 0.0
+    app.command({"cmd": "volume", "value": 1.4}); app._apply_commands()
+    assert app.volume == 1.4 and sent[-1] == ("volume", (1.4,))
+    app.command({"cmd": "volume", "value": 9}); app._apply_commands()
+    assert app.volume == 4.0

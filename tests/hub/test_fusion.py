@@ -93,3 +93,16 @@ def test_calibration_routine_does_not_learn_arm_height():
     cal = r.result()
     assert "/body/arms/height" not in cal.rest and "/body/arms/height" not in cal.max
     assert "/body/qom/fast" in cal.rest
+
+
+def test_arm_height_flip_and_degenerate_endpoints():
+    from microcosmos_hub.features.fusion import ArmHeight
+    class Cal:
+        rest = {"/body/arms/height": 0.41}; max = {"/body/arms/height": 0.412}
+    a = ArmHeight(feature_rate=50, calibration=Cal(), tau=0.001)
+    frame = {"/arm/L/imu/elevation": 0.45, "/arm/R/imu/elevation": 0.45}
+    for _ in range(50): v = a.update(0, frame)["/body/arms/height"]
+    assert v > 0.95          # nearly equal endpoints fall back to the defaults 0.1 and 0.45
+    a.flip = True
+    for _ in range(200): v = a.update(0, frame)["/body/arms/height"]
+    assert v < 0.05

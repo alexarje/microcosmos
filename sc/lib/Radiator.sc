@@ -92,6 +92,12 @@ Radiator {
 			++ this.extraArgs, target ? radGroup, \addToTail)
 	}
 
+	// The overall level, from the control page's volume slider. The limiter after it stops clipping.
+	level_ { |value|
+		masterLevel = value.clip(0, 4);
+		master !? { master.set(\level, masterLevel) };
+	}
+
 	extraArgs { ^[] }
 
 	free {

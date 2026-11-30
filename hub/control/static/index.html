@@ -22,10 +22,11 @@ ol{margin:0;padding-left:20px} li.cur{color:var(--acc);font-weight:600}
 <section><h2>Set list</h2><div id="scene" style="font-size:20px"></div><div class="bar"><i id="prog" style="width:0"></i></div><div id="time" style="color:var(--dim)"></div>
 <div><button onclick="cmd({cmd:'prev'})">prev</button><button class="primary" onclick="cmd({cmd:'next'})">next</button><button onclick="cmd({cmd:'pause'})">pause</button></div>
 <ol id="list"></ol></section>
+<section style="margin-top:16px"><h2>Volume</h2><input id="vol" type="range" min="0" max="3" step="0.05" style="width:60%" oninput="volset(this.value)"> <span id="voltxt"></span> <button onclick="volstep(-0.1)">−</button><button onclick="volstep(0.1)">+</button><div style="color:var(--dim)">keys: [ quieter, ] louder. Above 1 the limiter holds the peaks.</div></section>
 <section style="margin-top:16px"><h2>Armbands</h2><button id="band_left" onclick="band('left')">left</button><button id="band_right" onclick="band('right')">right</button><button onclick="cmd({cmd:'bands',side:'both',on:true})">connect both</button><button onclick="cmd({cmd:'bands',side:'both',on:false})">disconnect both</button><div id="bandtxt" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Presence</h2><button id="gatebtn" onclick="cmd({cmd:'presence_gate'})">Presence gate</button><button onclick="cmd({cmd:'cam_reference'})">Capture empty frame</button><div id="gatetxt" style="color:var(--dim)"></div><div id="gatewarn" style="color:#ff6b6b;font-weight:600"></div></section>
 <section style="margin-top:16px"><h2>Trigger</h2><div class="bar"><i id="trig" style="width:0;background:var(--ok)"></i></div><div id="trigtxt" style="color:var(--dim)"></div></section>
-<section style="margin-top:16px"><h2>Session</h2><button onclick="cmd({cmd:'calibrate'})">calibrate</button><button onclick="cmd({cmd:'record',on:true})">record</button><button onclick="cmd({cmd:'record',on:false})">stop</button><br><button onclick="cmd({cmd:'arms_down'})">arms down</button><button onclick="cmd({cmd:'arms_up'})">arms up</button><div id="recdir" style="color:var(--dim);font-size:12px"></div></section>
+<section style="margin-top:16px"><h2>Session</h2><button onclick="cmd({cmd:'calibrate'})">calibrate</button><button onclick="cmd({cmd:'record',on:true})">record</button><button onclick="cmd({cmd:'record',on:false})">stop</button><br><button onclick="cmd({cmd:'arms_down'})">arms down</button><button onclick="cmd({cmd:'arms_up'})">arms up</button><button id="flipbtn" onclick="cmd({cmd:'arms_flip'})">flip arm height</button><div id="recdir" style="color:var(--dim);font-size:12px"></div></section>
 <section id="calbox" style="margin-top:16px;display:none;border:2px solid var(--ok);padding:12px"><h2>Calibration</h2><div id="caldo" style="font-size:24px"></div><div id="calsec" style="font-size:64px;font-variant-numeric:tabular-nums"></div><div id="calnext" style="color:var(--dim)"></div></section>
 <section style="margin-top:16px"><h2>Events</h2><div id="events"></div></section>
 </div>
@@ -35,6 +36,9 @@ ol{margin:0;padding-left:20px} li.cur{color:var(--acc);font-weight:600}
 const ws = new WebSocket(`ws://${location.hostname}:${Number(location.port||8765)+1}/`);
 function cmd(o){ ws.send(JSON.stringify(o)); }
 let BANDS = {};
+let VOL = 0.7, VOLDRAG = 0;
+function volset(v){ VOL = +v; VOLDRAG = Date.now(); document.getElementById('voltxt').textContent = Math.round(VOL*100)+' %'; cmd({cmd:'volume', value: VOL}); }
+function volstep(d){ volset(Math.max(0, Math.min(3, Math.round((VOL+d)*100)/100))); }
 function band(side){ cmd({cmd:'bands', side, on: !BANDS[side]}); }
 const evlog=[];
 ws.onmessage = e => {
@@ -53,6 +57,8 @@ ws.onmessage = e => {
   document.getElementById('calbox').style.display = c.phase?'block':'none';
   if (c.phase) { document.getElementById('caldo').textContent = CALDO[c.phase]||c.phase; document.getElementById('calsec').textContent = Math.ceil(c.remaining||0);
     document.getElementById('calnext').textContent = c.next?`next: ${CALDO[c.next]||c.next}`:'last phase'; }
+  if (typeof s.volume === 'number' && Date.now() - VOLDRAG > 1500) { VOL = s.volume; document.getElementById('vol').value = VOL; document.getElementById('voltxt').textContent = Math.round(VOL*100)+' %'; }
+  { const fb = document.getElementById('flipbtn'); fb.textContent = 'flip arm height: '+(s.arms_flip?'ON':'off'); fb.className = s.arms_flip?'primary':''; }
   BANDS = s.bands||{}; const al = s.alive||{};
   for (const [side, name] of [['left','arm_L'],['right','arm_R']]) { const b = document.getElementById('band_'+side);
     b.textContent = `${side}: ${BANDS[side]?'bridge on':'bridge off'}${al[name]?', data':''}`; b.className = al[name]?'primary':''; }
@@ -78,6 +84,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const el = document.activeElement;
   if (el && (el.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName))) return;
+  if (e.key === '[' || e.key === ']') { e.preventDefault(); volstep(e.key === ']' ? 0.1 : -0.1); return; }
   const c = KEYS[e.key];
   if (!c) return;
   e.preventDefault();

@@ -89,7 +89,8 @@ SceneLoader {
 		oscFuncs = [
 			OSCFunc({ |msg| { this.load(msg[1].asString) }.defer }, '/scene/load'),
 			OSCFunc({ |msg| { this.exit(msg[1].asFloat) }.defer }, '/scene/exit'),
-			OSCFunc({ |msg| current !? { current.update(msg[1].asFloat) } }, '/scene/progress')
+			OSCFunc({ |msg| current !? { current.update(msg[1].asFloat) } }, '/scene/progress'),
+			OSCFunc({ |msg| radiator.level_(msg[1].asFloat) }, '/scene/volume')
 		];
 		dependant = { |obj, what, arrived|
 			if (what == \names) {

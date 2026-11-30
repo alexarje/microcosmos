@@ -90,6 +90,14 @@ class App:
         self._err_log_t: dict = {}
         # The control page's presence gate switch. App state, so it survives a scene change.
         self.presence_gate_on = True
+        # The overall level, from the control page; starts at config/sc.json's masterLevel and is resent
+        # every two seconds, so a restarted sound engine picks it up.
+        try:
+            import json as _json
+            self.volume = float(_json.loads((Path(__file__).resolve().parent.parent / "config" / "sc.json").read_text()).get("masterLevel", 0.7))
+        except Exception:  # noqa: BLE001
+            self.volume = 0.7
+        self._volume_sent = -1e9
         # The armband bridges, started and stopped from the control page.
         self.bands = Bands()
         self.cam_last_frame = -1e9
@@ -242,11 +250,19 @@ class App:
             elif k == "calibrate": self.start_calibration()
             elif k == "arms_down": self.set_arm_endpoint("down")
             elif k == "arms_up": self.set_arm_endpoint("up")
+            elif k == "arms_flip":
+                ah = self.pipeline.arm_height
+                ah.flip = bool(c["on"]) if "on" in c else not ah.flip
+                log.info("arm height flipped %s", "on" if ah.flip else "off")
             elif k == "cam_reference": self.reset_cam_reference()
             elif k == "presence_gate":
                 self.presence_gate_on = bool(c["on"]) if "on" in c else not self.presence_gate_on
                 log.info("presence gate switched %s", "on" if self.presence_gate_on else "off")
             elif k == "record": (self.start_recording if c.get("on") else self.stop_recording)()
+            elif k == "volume":
+                self.volume = max(0.0, min(4.0, float(c.get("value", self.volume))))
+                self.bus.send_scene("volume", self.volume); self._volume_sent = time.monotonic()
+                log.info("volume %.2f", self.volume)
             elif k == "bands":
                 sides = ("left", "right") if c.get("side", "both") == "both" else (c.get("side"),)
                 for side in sides:
@@ -265,6 +281,8 @@ class App:
                 "calibration": self._calibration_status(),
                 "presence": self.presence_gate(time.monotonic()),
                 "bands": self.bands.state(),
+                "volume": self.volume,
+                "arms_flip": bool(getattr(self.pipeline.arm_height, "flip", False)),
                 "recording": str(self.writer.dir) if self.writer else None}
 
     def _check_sc_alive(self, t: float) -> bool:
@@ -316,6 +334,8 @@ class App:
                 events: list[Event] = []
                 try:
                     self._apply_commands()
+                    if t - self._volume_sent > 2.0:
+                        self.bus.send_scene("volume", self.volume); self._volume_sent = t
                     alive = {s.name: s.alive for s in self.sensors}
                     extra = {f"/hub/alive/{n}": 1.0 if a else 0.0 for n, a in alive.items()}
                     extra["/hub/scene/progress"] = self.runner.progress
