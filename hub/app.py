@@ -98,6 +98,11 @@ class App:
         except Exception:  # noqa: BLE001
             self.volume = 0.7
         self._volume_sent = -1e9
+        # The presence gate works on the master level, so it applies to every scene whose set list entry asks
+        # for it: 3 s to fade in when the performer enters the frame, 5 s to fade out when he leaves.
+        self.gate_level = 1.0
+        self._gate_t = None
+        self._sent_master = None
         # The armband bridges, started and stopped from the control page.
         self.bands = Bands()
         self.cam_last_frame = -1e9
@@ -226,6 +231,21 @@ class App:
         return {"scene": wanted, "on": self.presence_gate_on, "camera": cam_ok,
                 "active": wanted and self.presence_gate_on and cam_ok, "warning": warning}
 
+    def step_gate(self, t: float, gate: dict, frame: dict) -> None:
+        """Move the gate level towards the camera's presence (or towards open) and send the master
+        level, volume times gate, when it changes, and at least every two seconds."""
+        dt = 0.0 if self._gate_t is None else max(0.0, t - self._gate_t)
+        self._gate_t = t
+        target = (1.0 if frame.get("/cam/presence", 0.0) > 0.5 else 0.0) if gate["active"] else 1.0
+        if target > self.gate_level:
+            self.gate_level = min(target, self.gate_level + dt / 3.0)
+        elif target < self.gate_level:
+            self.gate_level = max(target, self.gate_level - dt / 5.0)
+        master = round(self.volume * self.gate_level, 4)
+        if master != self._sent_master or t - self._volume_sent > 2.0:
+            self.bus.send_scene("volume", master)
+            self._sent_master, self._volume_sent = master, t
+
     def reset_cam_reference(self) -> None:
         """Take a new reference frame of the empty view for /cam/presence."""
         with self.pipeline.lock:
@@ -261,7 +281,7 @@ class App:
             elif k == "record": (self.start_recording if c.get("on") else self.stop_recording)()
             elif k == "volume":
                 self.volume = max(0.0, min(4.0, float(c.get("value", self.volume))))
-                self.bus.send_scene("volume", self.volume); self._volume_sent = time.monotonic()
+                self._sent_master = None          # the next loop sends volume times gate at once
                 log.info("volume %.2f", self.volume)
             elif k == "bands":
                 sides = ("left", "right") if c.get("side", "both") == "both" else (c.get("side"),)
@@ -282,6 +302,7 @@ class App:
                 "presence": self.presence_gate(time.monotonic()),
                 "bands": self.bands.state(),
                 "volume": self.volume,
+                "gate_level": round(self.gate_level, 3),
                 "arms_flip": bool(getattr(self.pipeline.arm_height, "flip", False)),
                 "recording": str(self.writer.dir) if self.writer else None}
 
@@ -334,15 +355,15 @@ class App:
                 events: list[Event] = []
                 try:
                     self._apply_commands()
-                    if t - self._volume_sent > 2.0:
-                        self.bus.send_scene("volume", self.volume); self._volume_sent = t
                     alive = {s.name: s.alive for s in self.sensors}
                     extra = {f"/hub/alive/{n}": 1.0 if a else 0.0 for n, a in alive.items()}
                     extra["/hub/scene/progress"] = self.runner.progress
                     gate = self.presence_gate(t)
                     if gate["warning"] and t - self._err_log_t.get("cam_stall", -1e9) > 10.0:
                         log.warning(gate["warning"]); self._err_log_t["cam_stall"] = t
-                    extra["/hub/scene/presence_gate"] = 1.0 if gate["active"] else 0.0
+                    # Scenes no longer gate themselves (Rising did); the hub gates the master level instead.
+                    extra["/hub/scene/presence_gate"] = 0.0
+                    self.step_gate(t, gate, frame)
                     if self.ghost:
                         extra.update(self.ghost.update(self.runner.elapsed, frame))
                     names, values, events, changed = self.pipeline.tick(t, alive, extra)

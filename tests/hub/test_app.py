@@ -226,7 +226,28 @@ def test_volume_command_clamps_and_is_reported(tmp_path):
     class Bus:
         def send_scene(self, cmd, *args): sent.append((cmd, args))
     app.bus = Bus(); app.volume = 0.7; app._volume_sent = 0.0
+    app._sent_master = 0.7
     app.command({"cmd": "volume", "value": 1.4}); app._apply_commands()
-    assert app.volume == 1.4 and sent[-1] == ("volume", (1.4,))
+    assert app.volume == 1.4 and app._sent_master is None   # the main loop sends volume times gate next
     app.command({"cmd": "volume", "value": 9}); app._apply_commands()
     assert app.volume == 4.0
+
+
+def test_presence_gate_fades_the_master_level():
+    from microcosmos_hub.app import App
+    app = App.__new__(App)
+    sent = []
+    class Bus:
+        def send_scene(self, cmd, *args): sent.append(args[0])
+    app.bus = Bus(); app.volume = 1.0; app.gate_level = 0.0; app._gate_t = None
+    app._sent_master = None; app._volume_sent = -1e9
+    on = {"active": True}
+    t = 0.0
+    for _ in range(31):                      # 3 s in steps of 0.1 s with the performer present
+        app.step_gate(t, on, {"/cam/presence": 1.0}); t += 0.1
+    assert app.gate_level == 1.0 and sent[-1] == 1.0
+    for _ in range(26):                      # 2.5 s after leaving: halfway out
+        app.step_gate(t, on, {"/cam/presence": 0.0}); t += 0.1
+    assert 0.4 < app.gate_level < 0.6
+    app.step_gate(t, {"active": False}, {"/cam/presence": 0.0})   # gate switched off: back towards open
+    assert app.gate_level > 0.5

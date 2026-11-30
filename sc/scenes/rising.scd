@@ -2,8 +2,8 @@
 // soft and dark; rising, the partials of Tension Spectrum enter and grow, their spectrum shaped by muscle tension; arms
 // up, the struck bodies of Struck Pulse enter one by one on their breathing pulse, struck harder by tension. Every
 // crossfade is continuous in arm height, so a slow arm gives a slow transformation. No head features.
-// With presence_gate: true on the set list entry, the gate switched on and a live camera, /cam/presence fades the scene
-// in (3 s) and out (5 s).
+// The presence gate is applied by the hub on the master level, for every scene that asks for it; the scene's own gating
+// below no longer triggers, since the hub keeps /hub/scene/presence_gate at 0.
 Scene(\rising, { |scene|
 	var h = "/body/arms/height";
 	var fb = scene.fb;

@@ -1,7 +1,7 @@
 # Lifetimes launch, Litteraturhuset, 30 November 2026. About 10 minutes, two armbands, no fNIRS.
 # Rising first, then the other scenes. Rising is played by arm height: arms down a soft drone, rising the tension spectrum, arms up the struck pulses.
 # The headband may stay in config/config.yaml; nothing here requires it.
-# The camera faces the performer, not the audience: presence_gate fades the sound in (3 s) when he walks into the
+# The camera faces the performer, not the audience: presence_gate, on every scene here, fades the sound in (3 s) when he walks into the
 # frame and out (5 s) when he leaves. Before the audience arrives, step out of the frame and press
 # "Capture empty frame" on the control page. "Presence gate" on the page (key g) switches the gate off if the camera
 # fails; the gate also opens by itself when no camera frames arrive for 3 s.
@@ -9,12 +9,12 @@ name: lifetimes-arms
 scenes:
   - {name: rising, duration: 600, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: false, visual: dark, presence_gate: true}
   # The other scenes, after Rising, as in the default set list; next and prev on the control page move between them.
-  - {name: sandbox,          duration: 120, crossfade: 4, requires: [],          trigger_allowed: true,  visual: trace}
-  - {name: tension-spectrum, duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: spectrum}
-  - {name: struck-body,      duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: dark}
-  - {name: struck-pulse,     duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: dark}
-  - {name: pendulum,         duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: physical}
-  - {name: automaton,        duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: automaton}
-  - {name: ecosystem,        duration: 420, crossfade: 12, requires: [arm_L, arm_R], trigger_allowed: true, visual: population}
-  - {name: ghost,            duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: trace, ghost: recordings/ghost}
-  - {name: slow-tide,        duration: 420, crossfade: 12, requires: [arm_L, arm_R], trigger_allowed: true, visual: dark}
+  - {name: sandbox,          duration: 120, crossfade: 4, requires: [],          trigger_allowed: true,  visual: trace, presence_gate: true}
+  - {name: tension-spectrum, duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: spectrum, presence_gate: true}
+  - {name: struck-body,      duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: dark, presence_gate: true}
+  - {name: struck-pulse,     duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: dark, presence_gate: true}
+  - {name: pendulum,         duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: physical, presence_gate: true}
+  - {name: automaton,        duration: 300, crossfade: 6, requires: [arm_L, arm_R, mic], trigger_allowed: true, visual: automaton, presence_gate: true}
+  - {name: ecosystem,        duration: 420, crossfade: 12, requires: [arm_L, arm_R], trigger_allowed: true, visual: population, presence_gate: true}
+  - {name: ghost,            duration: 300, crossfade: 8, requires: [arm_L, arm_R], trigger_allowed: true, visual: trace, ghost: recordings/ghost, presence_gate: true}
+  - {name: slow-tide,        duration: 420, crossfade: 12, requires: [arm_L, arm_R], trigger_allowed: true, visual: dark, presence_gate: true}
