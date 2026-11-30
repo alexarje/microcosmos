@@ -142,3 +142,14 @@ def test_progress_counts_down_and_names_the_next_phase():
     name, left, nxt = r.progress(138.0)
     assert (name, nxt) == ("sway", None) and abs(left - 2.0) < 1e-9
     assert r.progress(141.0) is None
+
+
+def test_a_motion_maximum_without_range_is_dropped(tmp_path):
+    import yaml
+    from microcosmos_hub.calibration import Calibration
+    f = tmp_path / "c.yaml"
+    f.write_text(yaml.safe_dump({"rest": {"/cam/qom/fast": 0.00054, "/arm/L/emg/total/fast": 2e-6},
+                                 "max": {"/cam/qom/fast": 0.000557, "/arm/L/emg/total/fast": 2.3e-5}}))
+    c = Calibration.load(f)
+    assert "/cam/qom/fast" not in c.max            # no range: default scale
+    assert "/arm/L/emg/total/fast" in c.max        # a real clench is kept

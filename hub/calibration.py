@@ -2,7 +2,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
+import logging
 import yaml
+log = logging.getLogger(__name__)
 
 @dataclass
 class Calibration:
@@ -40,8 +42,17 @@ class Calibration:
         # A value that is not a finite number (a session with lost samples wrote some) is left out,
         # so its feature falls back to the default scale and does not sit at zero.
         finite = lambda d: {k: v for k, v in (d or {}).items() if isinstance(v, (int, float)) and np.isfinite(v)}
-        return cls(rest=finite(raw.get("rest")), max=finite(raw.get("max")),
-                   trigger_threshold=float(raw.get("trigger_threshold", 0.6)))
+        rest, mx = finite(raw.get("rest")), finite(raw.get("max"))
+        # A motion or muscle maximum that is barely above its rest value means that phase of the
+        # calibration caught no movement (the camera at a new angle, a clench that did not come).
+        # Normalising by it would put every small motion at full scale, so the body would never
+        # count as still; the feature falls back to its default scale instead.
+        for k in [k for k, hi in mx.items() if any(s in k for s in ("/qom/", "/emg/"))]:
+            lo = rest.get(k, 0.0)
+            if mx[k] - lo < max(1e-12, 0.5 * abs(lo)):
+                log.warning("calibration: %s has no range (rest %.3g, max %.3g); default scale used", k, lo, mx[k])
+                del mx[k]
+        return cls(rest=rest, max=mx, trigger_threshold=float(raw.get("trigger_threshold", 0.6)))
 
 class CalibrationRoutine:
     TRIGGER_ADDRS = ("/arm/L/emg/total/fast", "/arm/R/emg/total/fast")
